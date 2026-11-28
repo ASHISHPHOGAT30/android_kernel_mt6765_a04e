@@ -1,6 +1,6 @@
 #define TAG "TPD"
 
-#include "tpd.h"
+#include "../tpd.h"
 #include "cts_config.h"
 #include "cts_platform.h"
 #include "cts_core.h"
@@ -25,6 +25,13 @@ static int chipone_tpd_local_init(void)
 
     int ret;
 
+/*hs03s  code for DEVAL5625-1915 by wangdeyan at 20210706 start*/
+    if(tp_is_used != UNKNOWN_TP) {
+        cts_err("it is not chipone tp\n");
+        return -ENOMEM;
+    }
+/*hs03s  code for DEVAL5625-1915 by wangdeyan at 20210706 end*/
+
     if ((ret = cts_driver_init()) != 0) {
         cts_err("Init driver failed %d", ret);
         return ret;
@@ -46,6 +53,8 @@ static int chipone_tpd_local_init(void)
     memcpy(tpd_calmat, tpd_def_calmat_local, 8 * 4);
     memcpy(tpd_def_calmat, tpd_def_calmat_local, 8 * 4);
 #endif
+
+    tpd_type_cap = 1;
 
     return 0;
 }
@@ -79,6 +88,18 @@ static int __init chipone_tpd_driver_init(void)
     int ret;
 
     cts_info("Chipone TDDI TPD driver %s", CFG_CTS_DRIVER_VERSION);
+    /*hs04 code for DEAL6398A-1067 by tangsumian at 20220820 start*/
+    if (NULL != saved_command_line && NULL != strstr(saved_command_line,"nl9911c")) {
+        cts_info("it is chipone lcd\n");
+    } else {
+        cts_err("the command_line is NULL or it is not chipone lcd\n");
+        return -ENOMEM;
+    }
+    /*hs04 code for DEAL6398A-1067 by tangsumian at 20220820 end*/
+    if(tp_is_used != UNKNOWN_TP) {
+        cts_err("it is not chipone tp\n");
+        return -ENOMEM;
+    }
 
     tpd_get_dts_info();
     if (tpd_dts_data.touch_max_num < 2) {

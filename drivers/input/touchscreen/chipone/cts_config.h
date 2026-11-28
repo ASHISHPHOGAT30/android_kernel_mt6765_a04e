@@ -5,7 +5,7 @@
 #define CFG_CTS_DRIVER_MAJOR_VERSION        1
 #define CFG_CTS_DRIVER_MINOR_VERSION        3
 #define CFG_CTS_DRIVER_PATCH_VERSION        17
-//V1.3.17 
+//V1.3.17
 //add selftest and request_firmware function,by fsong
 #define CFG_CTS_DRIVER_VERSION              "v1.3.17"
 
@@ -51,10 +51,11 @@
 #define CFG_CTS_DRIVER_BUILTIN_FIRMWARE
 #define CFG_CTS_FIRMWARE_IN_FS
 #ifdef CFG_CTS_FIRMWARE_IN_FS
-    #define CFG_CTS_FIRMWARE_FILENAME       "chipone-tddi-truly.bin"
-    #define CFG_CTS_FIRMWARE_FILEPATH       "/vendor/firmware/chipone-tddi-truly.bin"
+    #define CFG_CTS_FIRMWARE_FILENAME       "chipone-tddi.bin"
+    #define CFG_CTS_FIRMWARE_FILEPATH       "/vendor/firmware/chipone-tddi.bin"
 #endif /* CFG_CTS_FIRMWARE_IN_FS */
 
+#if 0 /* Disabled on mainline Linux 7.3.6 */
 #ifdef CONFIG_PROC_FS
     /* Proc FS for backward compatibility for APK tool com.ICN85xx */
     #define CONFIG_CTS_LEGACY_TOOL
@@ -64,6 +65,7 @@
     /* Sys FS for gesture report, debug feature etc. */
     #define CONFIG_CTS_SYSFS
 #endif /* CONFIG_SYSFS */
+#endif
 
 #define CFG_CTS_MAX_TOUCH_NUM               (10)
 
@@ -95,7 +97,7 @@
     #define CFG_CTS_NUM_GESTURE             (13u)
     #define CFG_CTS_GESTURE_REPORT_KEY
     #define CFG_CTS_GESTURE_KEYMAP      \
-        {{GESTURE_D_TAP, KEY_POWER,},   \
+        {{GESTURE_D_TAP, KEY_WAKEUP,},   \
          {GESTURE_UP, KEY_UP,},         \
          {GESTURE_DOWN, KEY_DOWN,},     \
          {GESTURE_LEFT, KEY_LEFT,},     \
@@ -114,14 +116,8 @@
 
 //#define CONFIG_CTS_GLOVE
 
-/*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 start*/
-#define CONFIG_CTS_CHARGER_DETECT
-/*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 end*/
-
+//#define CONFIG_CTS_CHARGER_DETECT
 //#define CONFIG_CTS_EARJACK_DETECT
-
-//tp selftest for HUAQIN only
-//use: cat /sys/device/platform/tp_wake_switch/factory_check
 //#define CONFIG_CTS_TEST_FOR_HQ
 
 

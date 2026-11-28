@@ -11,7 +11,7 @@
 #include <linux/device.h>
 #include <linux/slab.h>
 #include <linux/uaccess.h>
-#include <linux/fb.h>
+#include <drm/drm_panel.h>
 #ifdef CONFIG_MTK_MT6306_GPIO_SUPPORT
 #include <mtk_6306_gpio.h>
 #endif
@@ -408,7 +408,7 @@ static struct miscdevice tpd_misc_device = {
 static int __init tpd_device_init(void);
 static void __exit tpd_device_exit(void);
 static int tpd_probe(struct platform_device *pdev);
-static int tpd_remove(struct platform_device *pdev);
+static void tpd_remove(struct platform_device *pdev);
 static struct work_struct tpd_init_work;
 static struct workqueue_struct *tpd_init_workqueue;
 static int tpd_suspend_flag;
@@ -437,59 +437,43 @@ static struct platform_driver tpd_driver = {
 	},
 };
 static struct tpd_driver_t *g_tpd_drv;
-/* hh: use fb_notifier */
-static struct notifier_block tpd_fb_notifier;
-/* use fb_notifier */
+
+struct tpd_panel_follower {
+	struct drm_panel_follower base;
+	bool registered;
+};
+static struct tpd_panel_follower tpd_panel_follower;
+
 static void touch_resume_workqueue_callback(struct work_struct *work)
 {
 	TPD_DEBUG("GTP %s\n", __func__);
-	g_tpd_drv->resume(NULL);
+	if (g_tpd_drv && g_tpd_drv->resume)
+		g_tpd_drv->resume(NULL);
 	tpd_suspend_flag = 0;
 }
-static int tpd_fb_notifier_callback(
-			struct notifier_block *self,
-			unsigned long event, void *data)
+
+static int tpd_panel_prepared(struct drm_panel_follower *follower)
 {
-	struct fb_event *evdata = NULL;
-	int blank;
-	int err = 0;
+	if (g_tpd_drv && tpd_suspend_flag && touch_resume_workqueue)
+		queue_work(touch_resume_workqueue, &touch_resume_work);
+	return 0;
+}
 
-	TPD_DEBUG("%s\n", __func__);
-
-	evdata = data;
-	/* If we aren't interested in this event, skip it immediately ... */
-	if (event != FB_EVENT_BLANK)
-		return 0;
-
-	blank = *(int *)evdata->data;
-	TPD_DMESG("fb_notify(blank=%d)\n", blank);
-	switch (blank) {
-	case FB_BLANK_UNBLANK:
-		TPD_DMESG("LCD ON Notify\n");
-		if (g_tpd_drv && tpd_suspend_flag) {
-			err = queue_work(touch_resume_workqueue,
-						&touch_resume_work);
-			if (!err) {
-				TPD_DMESG("start resume_workqueue failed\n");
-				return err;
-			}
-		}
-		break;
-	case FB_BLANK_POWERDOWN:
-		TPD_DMESG("LCD OFF Notify\n");
-		if (g_tpd_drv && !tpd_suspend_flag) {
-			err = cancel_work_sync(&touch_resume_work);
-			if (!err)
-				TPD_DMESG("cancel resume_workqueue failed\n");
+static int tpd_panel_unpreparing(struct drm_panel_follower *follower)
+{
+	if (g_tpd_drv && !tpd_suspend_flag) {
+		cancel_work_sync(&touch_resume_work);
+		if (g_tpd_drv->suspend)
 			g_tpd_drv->suspend(NULL);
-		}
 		tpd_suspend_flag = 1;
-		break;
-	default:
-		break;
 	}
 	return 0;
 }
+
+static const struct drm_panel_follower_funcs tpd_panel_follower_funcs = {
+	.panel_prepared = tpd_panel_prepared,
+	.panel_unpreparing = tpd_panel_unpreparing,
+};
 /* Add driver: if find TPD_TYPE_CAPACITIVE driver successfully, loading it */
 int tpd_driver_add(struct tpd_driver_t *tpd_drv)
 {
@@ -687,10 +671,11 @@ static int tpd_probe(struct platform_device *pdev)
 	}
 	touch_resume_workqueue = create_singlethread_workqueue("touch_resume");
 	INIT_WORK(&touch_resume_work, touch_resume_workqueue_callback);
-	/* use fb_notifier */
-	tpd_fb_notifier.notifier_call = tpd_fb_notifier_callback;
-	if (fb_register_client(&tpd_fb_notifier))
-		TPD_DMESG("register fb_notifier fail!\n");
+	tpd_panel_follower.base.funcs = &tpd_panel_follower_funcs;
+	if (!drm_panel_add_follower(&pdev->dev, &tpd_panel_follower.base))
+		tpd_panel_follower.registered = true;
+	else
+		TPD_DMESG("drm_panel_add_follower skipped (no panel phandle)\n");
 	/* TPD_TYPE_CAPACITIVE handle */
 	if (touch_type == 1) {
 
@@ -741,10 +726,13 @@ static int tpd_probe(struct platform_device *pdev)
 
 	return 0;
 }
-static int tpd_remove(struct platform_device *pdev)
+static void tpd_remove(struct platform_device *pdev)
 {
+	if (tpd_panel_follower.registered) {
+		drm_panel_remove_follower(&tpd_panel_follower.base);
+		tpd_panel_follower.registered = false;
+	}
 	input_unregister_device(tpd->dev);
-	return 0;
 }
 
 /* called when loaded into kernel */

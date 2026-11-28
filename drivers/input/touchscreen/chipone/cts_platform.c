@@ -288,7 +288,7 @@ int cts_plat_spi_setup(struct cts_platform_data *pdata)
     return 0;
 }
 #else
-static int cts_plat_spi_setup(struct cts_platform_data *pdata)
+int cts_plat_spi_setup(struct cts_platform_data *pdata)
 {
     pdata->spi_client->mode = SPI_MODE_0;
     pdata->spi_client->bits_per_word = 8;
@@ -321,7 +321,7 @@ int cts_spi_send_recv(struct cts_platform_data *pdata, size_t len , u8 *tx_buffe
     struct spi_message msg;
     struct spi_transfer cmd = {
         .cs_change = 0,
-      //.delay_usecs = 0,
+        .delay_usecs = 0,
         .speed_hz = pdata->spi_speed * 1000,
         .tx_buf = tx_buffer,
         .rx_buf = rx_buffer,
@@ -744,7 +744,7 @@ int cts_init_platform_data(struct cts_platform_data *pdata,
         return -ENODATA;
     }
     if (of_property_read_u32_array(node, "debounce", ints, ARRAY_SIZE(ints)) == 0) {
-        // gpio_set_debounce(ints[0], ints[1]);
+        gpio_set_debounce(ints[0], ints[1]);
     } else {
         cts_info("Debounce time not found");
     }
@@ -1005,6 +1005,8 @@ int cts_plat_process_touch_msg(struct cts_platform_data *pdata,
     }
         switch (msgs[i].event) {
             case CTS_DEVICE_TOUCH_EVENT_DOWN:
+                TPD_DEBUG_SET_TIME;
+                TPD_EM_PRINT(x, y, x, y, msgs[i].id, 1);
                 tpd_history_x = x;
                 tpd_history_y = y;
 #ifdef CONFIG_MTK_BOOT
@@ -1025,6 +1027,8 @@ int cts_plat_process_touch_msg(struct cts_platform_data *pdata,
                 break;
 
             case CTS_DEVICE_TOUCH_EVENT_UP:
+                TPD_DEBUG_SET_TIME;
+                TPD_EM_PRINT(tpd_history_x, tpd_history_y, tpd_history_x, tpd_history_y, msgs[i].id, 0);
                 tpd_history_x = 0;
                 tpd_history_y = 0;
 #ifdef CONFIG_MTK_BOOT
@@ -1082,7 +1086,8 @@ int cts_plat_process_touch_msg(struct cts_platform_data *pdata,
         finger_last[i] = finger_current[i];
     }
 
-    input_report_key(input_dev, BTN_TOUCH, contact > 0);
+    if (tpd->tp_is_enabled)
+        input_report_key(input_dev, BTN_TOUCH, contact > 0);
 #else
     if (contact == 0) {
         input_report_key(input_dev, BTN_TOUCH, 0);

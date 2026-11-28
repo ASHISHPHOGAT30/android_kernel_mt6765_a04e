@@ -920,7 +920,7 @@ static const struct attribute_group charger_detect_attr_group = {
 };
 #endif /* CONFIG_CTS_SYSFS */
 
-static int cts_init_charger_detect(struct chipone_ts_data *cts_data)
+int cts_init_charger_detect(struct chipone_ts_data *cts_data)
 {
     struct cts_charger_detect_data *cd_data;
     int ret = 0;
@@ -997,7 +997,7 @@ free_cd_data:
     return ret;
 }
 
-static int cts_deinit_charger_detect(struct chipone_ts_data *cts_data)
+int cts_deinit_charger_detect(struct chipone_ts_data *cts_data)
 {
     struct cts_charger_detect_data *cd_data;
     int ret;
@@ -1049,7 +1049,7 @@ static int cts_deinit_charger_detect(struct chipone_ts_data *cts_data)
     return 0;
 }
 
-static int cts_is_charger_attached(struct chipone_ts_data *cts_data, bool *attached)
+int cts_is_charger_attached(struct chipone_ts_data *cts_data, bool *attached)
 {
     struct cts_charger_detect_data *cd_data;
     int ret;
@@ -1078,7 +1078,7 @@ static int cts_is_charger_attached(struct chipone_ts_data *cts_data, bool *attac
     return 0;
 }
 
-static int cts_start_charger_detect(struct chipone_ts_data *cts_data)
+int cts_start_charger_detect(struct chipone_ts_data *cts_data)
 {
     struct cts_charger_detect_data *cd_data;
 
@@ -1096,7 +1096,7 @@ static int cts_start_charger_detect(struct chipone_ts_data *cts_data)
     return start_charger_detect(cd_data);
 }
 
-static int cts_stop_charger_detect(struct chipone_ts_data *cts_data)
+int cts_stop_charger_detect(struct chipone_ts_data *cts_data)
 {
     struct cts_charger_detect_data *cd_data;
 

@@ -3,6 +3,17 @@
 
 #include "cts_config.h"
 
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 start*/
+#include "hal_kpd.h"
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 end*/
+
+#include <linux/input/sec_cmd.h>
+/*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 start*/
+#include <linux/notifier.h>
+#define EARPHONE_PLUGOUT_STATE      0
+#define EARPHONE_PLUGIN_STATE       1
+extern int headset_notifier_register(struct notifier_block *nb);
+/*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 end*/
 enum cts_dev_hw_reg {
     CTS_DEV_HW_REG_HARDWARE_ID = 0x30000u,
     CTS_DEV_HW_REG_CLOCK_GATING = 0x30004u,
@@ -74,6 +85,7 @@ enum cts_dev_hwid {
     CTS_DEV_HWID_ICNL9911 = 0x990100u,
     CTS_DEV_HWID_ICNL9911S = 0x990110u,
     CTS_DEV_HWID_ICNL9911C = 0x991110u,
+    CTS_DEV_HWID_ICNL9911D = 0x99D110u,
 
     CTS_DEV_HWID_ANY = 0,
     CTS_DEV_HWID_INVALID = 0xFFFFFFFFu,
@@ -85,6 +97,7 @@ enum cts_dev_fwid {
     CTS_DEV_FWID_ICNL9911 = 0x9911u,
     CTS_DEV_FWID_ICNL9911S = 0x9964u,
     CTS_DEV_FWID_ICNL9911C = 0x9954u,
+    CTS_DEV_FWID_ICNL9911D = 0x9955u,
 
     CTS_DEV_FWID_ANY = 0u,
     CTS_DEV_FWID_INVALID = 0xFFFFu
@@ -182,6 +195,38 @@ struct cts_device_gesture_info {
 };
 #pragma pack()
 
+/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 start*/
+typedef struct
+{
+    const char *lcd_name;
+    int fw_num;
+    /*hs03s_NM code for SR-AL5625-01-641 by yuli at 2022/4/24 start*/
+    const char *cts_name_data;
+    /*hs03s_NM code for SR-AL5625-01-641 by yuli at 2022/4/24 end*/
+}cts_upgrade_module;
+
+enum CTS_TP_MODEL {
+    MODEL_DEFAULT = 0,
+    MODEL_HLT_HKC,
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 start*/
+    MODEL_HR_HR,
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 end*/
+};
+/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 end*/
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 start*/
+static const cts_upgrade_module cts_module_list[] = {
+    {
+        .lcd_name = "lcd_nl9911c_hlt_hkc_mipi_hdp_video",
+        .fw_num = MODEL_HLT_HKC,
+        .cts_name_data = "chipone_hlt_hkc",
+    },
+    {
+        .lcd_name = "lcd_nl9911c_hr_hr_mipi_hdp_video",
+        .fw_num = MODEL_HR_HR,
+        .cts_name_data = "chipone_hr_hr",
+    },
+};
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 end*/
 
 struct cts_device;
 
@@ -277,7 +322,7 @@ struct chipone_ts_data {
     struct device *device;
 
 #ifdef CONFIG_CTS_TEST_FOR_HQ
-	struct platform_device platform_device;
+    struct platform_device platform_device;
 #endif
 
     struct cts_device cts_dev;
@@ -285,7 +330,7 @@ struct chipone_ts_data {
     struct cts_platform_data *pdata;
 
     struct workqueue_struct *workqueue;
-	struct delayed_work fw_upgrade_work;
+    struct delayed_work fw_upgrade_work;
 
 #ifdef CONFIG_CTS_ESD_PROTECTION
     struct workqueue_struct *esd_workqueue;
@@ -294,7 +339,7 @@ struct chipone_ts_data {
     int                 esd_check_fail_cnt;
 #endif /* CONFIG_CTS_ESD_PROTECTION */
 
-	void *oem_data;
+    void *oem_data;
 
 #ifdef CONFIG_CTS_CHARGER_DETECT
     void *charger_detect_data;
@@ -308,8 +353,45 @@ struct chipone_ts_data {
     struct proc_dir_entry *procfs_entry;
 #endif /* CONFIG_CTS_LEGACY_TOOL */
 
-	bool gesture_mode;
+    struct sec_cmd_data sec;
+    bool gesture_mode;
+    /*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 start*/
+    char *firmware_filepath;
+    /*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 end*/
+    /*hs03s_NM code for SR-AL5625-01-641 by yuli at 2022/4/24 start*/
+    const char *cts_lcd_module_name;
+    /*hs03s_NM code for SR-AL5625-01-641 by yuli at 2022/4/24 end*/
+    /*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 start*/
+    struct notifier_block charger_notif;
+    struct workqueue_struct *cts_charger_notify_wq;
+    struct work_struct charger_notify_work;
+    int usb_plug_status;
+    int fw_update_stat;
+    struct notifier_block earphone_notif;
+    int earphone_status;
+    /*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 end*/
 };
+
+static inline u32 get_unaligned_le24(const void *p)
+{
+    const u8 *puc = (const u8 *)p;
+    return (puc[0] | (puc[1] << 8) | (puc[2] << 16));
+}
+
+static inline u32 get_unaligned_be24(const void *p)
+{
+    const u8 *puc = (const u8 *)p;
+    return (puc[2] | (puc[1] << 8) | (puc[0] << 16));
+}
+
+static inline void put_unaligned_be24(u32 v, void *p)
+{
+    u8 *puc = (u8 *)p;
+
+    puc[0] = (v >> 16) & 0xFF;
+    puc[1] = (v >> 8 ) & 0xFF;
+    puc[2] = (v >> 0 ) & 0xFF;
+}
 
 #define wrap(max,x)        ((max) - 1 - (x))
 
@@ -653,6 +735,7 @@ extern const char *cts_dev_boot_mode2str(u8 boot_mode);
 extern bool cts_is_fwid_valid(u16 fwid);
 extern int chipone_get_array_size(void);
 extern struct chipone_ts_data *tp_info_data;
+extern struct sec_cmd chipone_commands[];
 
 #endif /* CTS_CORE_H */
 

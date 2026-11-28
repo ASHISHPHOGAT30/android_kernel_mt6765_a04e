@@ -32,7 +32,7 @@ static int jitter_test_frame = 10;
 static s16 *manualdiff_base = NULL;
 u16 cts_spi_speed = 1000;
 
-static int parse_arg(const char *buf, size_t count)
+int parse_arg(const char *buf, size_t count)
 {
     char *p;
 
@@ -667,7 +667,7 @@ static ssize_t update_firmware_from_file_store(struct device *dev,
         goto err_release_firmware;
     }
 
-    return count;
+    ret = count;
 
 err_release_firmware:
     cts_release_firmware(firmware);
@@ -2739,7 +2739,7 @@ static const struct attribute_group *cts_dev_attr_groups[] = {
     NULL
 };
 
-static int cts_sysfs_add_device(struct device *dev)
+int cts_sysfs_add_device(struct device *dev)
 {
     struct chipone_ts_data *cts_data = dev_get_drvdata(dev);
     struct cts_device *cts_dev = &cts_data->cts_dev;
@@ -2776,7 +2776,7 @@ static int cts_sysfs_add_device(struct device *dev)
     return 0;
 }
 
-static void cts_sysfs_remove_device(struct device *dev)
+void cts_sysfs_remove_device(struct device *dev)
 {
     int i;
 

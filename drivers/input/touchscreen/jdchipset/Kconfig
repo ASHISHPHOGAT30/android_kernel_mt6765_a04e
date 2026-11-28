@@ -1,0 +1,63 @@
+#
+# Jadard Touchscreen driver configuration
+#
+
+menuconfig TOUCHSCREEN_JADARD_CHIPSET
+	tristate "Jadard JD9365T SPI TDDI touchscreen chipset"
+	depends on SPI && TOUCHSCREEN_MTK_BS
+	help
+	  Say Y or M here if you have a Jadard JD9365T SPI TDDI
+	  touchscreen panel.
+
+if TOUCHSCREEN_JADARD_CHIPSET
+
+config TOUCHSCREEN_JADARD_MODULE
+	bool "Jadard chipset module function"
+	default y
+	help
+	  This enables support for Jadard chipset module function.
+
+config TOUCHSCREEN_JADARD_IC_JD9365T
+	bool "Jadard chipset of JD9365T"
+	depends on TOUCHSCREEN_JADARD_MODULE
+	default y
+	help
+	  This enables support for Jadard chipset of JD9365T.
+
+config TOUCHSCREEN_JADARD_COMMON
+	bool "Jadard chipset common function"
+	default y
+	help
+	  This enables support for Jadard chipset common function.
+
+config TOUCHSCREEN_JADARD_DEBUG
+	bool "Jadard chipset debug function"
+	depends on TOUCHSCREEN_JADARD_COMMON
+	default n
+	help
+	  This enables support for Jadard chipset debug function.
+
+config TOUCHSCREEN_JADARD_SORTING
+	bool "Jadard chipset sorting function"
+	depends on TOUCHSCREEN_JADARD_COMMON
+	default n
+	help
+	  This enables support for Jadard chipset sorting function.
+
+config JD_DB
+	bool "Jadard driver test over Dragon Board"
+	depends on TOUCHSCREEN_JADARD_COMMON
+	default n
+	help
+	  This enables support for Jadard driver test over Dragon Board.
+
+config TOUCHSCREEN_JADARD_SEC
+	bool "Jadard chipset sec node"
+	depends on TOUCHSCREEN_JADARD_COMMON
+	default y
+	help
+	  This enables Samsung SEC factory sysfs commands for Jadard.
+
+endif
+# HS03SD code added for SR-AL5625-01-305 by yuanliding at 20210521 end
+

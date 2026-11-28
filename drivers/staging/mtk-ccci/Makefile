@@ -54,6 +54,8 @@ mtk-ccci-y := \
 	eccci/mt6765/ccci_platform.o \
 	eccci/mt6765/md_sys1_platform.o
 
+mtk-ccci-$(CONFIG_MTK_CCCI_SRIL) += samsung_mif.o
+
 # The vendor sources expect the include layout of the MediaTek tree and a
 # handful of vendor kernel interfaces, provided by mtk_ccci_compat.h.
 mtk-ccci-flags := \

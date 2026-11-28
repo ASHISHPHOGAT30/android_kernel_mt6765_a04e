@@ -155,4 +155,13 @@ config LEDS_TPS6131X
 
 	  This driver can be built as a module, it will be called "leds-tps6131x".
 
+config LEDS_AW36518
+	tristate "LED support for Awinic AW36518 flash LED driver"
+	depends on I2C && OF
+	select REGMAP_I2C
+	help
+	  Say Y or M here to enable support for the Awinic AW36518 I2C
+	  flash/torch LED controller used on MediaTek phones such as
+	  Samsung Galaxy A04e.
+
 endif # LEDS_CLASS_FLASH

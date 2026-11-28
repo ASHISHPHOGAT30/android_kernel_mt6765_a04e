@@ -45,3 +45,12 @@ config MTK_ECCCI_C2K
 	help
 	  The stock MT6765 modem image is built with C2K; this keeps the
 	  C2K ports and modem type handling of the stock kernel.
+
+config MTK_CCCI_SRIL
+	bool "Samsung RIL UMTS IPC port bridge for MTK CCCI"
+	depends on MTK_CCCI
+	default n
+	help
+	  Exposes Samsung MediaTek RIL character nodes (/dev/umts_boot0,
+	  /dev/umts_ipc0, /dev/umts_ipc1, /dev/ccci_umts_ipc0/1) and
+	  /proc/simslot_count over MT6765 CCCI ports.

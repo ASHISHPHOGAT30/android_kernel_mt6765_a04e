@@ -8,12 +8,15 @@
 #include "cts_earjack_detect.h"
 #include "cts_strerror.h"
 #include "cts_oem.h"
-
+/*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 start*/
+extern void cts_charger_init(void);
+extern void cts_earphone_init(void);
+/*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 end*/
 bool cts_show_debug_log = false;
 module_param_named(debug_log, cts_show_debug_log, bool, 0660);
 MODULE_PARM_DESC(debug_log, "Show debug log control");
 
-static int cts_suspend(struct chipone_ts_data *cts_data)
+int cts_suspend(struct chipone_ts_data *cts_data)
 {
     int ret;
 
@@ -58,7 +61,7 @@ static int cts_suspend(struct chipone_ts_data *cts_data)
     return 0;
 }
 
-static int cts_resume(struct chipone_ts_data *cts_data)
+int cts_resume(struct chipone_ts_data *cts_data)
 {
     int ret;
 
@@ -216,10 +219,12 @@ static int cts_driver_probe(struct spi_device *client)
         cts_warn("Init tool node failed %d", ret);
     }
 
+#ifdef CONFIG_CTS_SYSFS
     ret = cts_sysfs_add_device(&client->dev);
     if (ret < 0) {
         cts_warn("Add sysfs entry for device failed %d", ret);
     }
+#endif
 
     ret = cts_plat_request_irq(cts_data->pdata);
     if (ret < 0) {
@@ -227,13 +232,12 @@ static int cts_driver_probe(struct spi_device *client)
         goto err_deinit_sysfs;
     }
 
-    /*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 start*/
-    ret = cts_init_charger_detect(cts_data);
-    if (ret) {
-        cts_err("Init charger detect failed %d", ret);
-        // Ignore this error
-    }
-    /*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 end*/
+#ifdef CONFIG_CTS_CHARGER_DETECT
+    cts_charger_init();
+#endif
+#ifdef CONFIG_CTS_EARJACK_DETECT
+    cts_earphone_init();
+#endif
 
     // ret = cts_init_earjack_detect(cts_data);
     // if (ret) {
@@ -245,15 +249,20 @@ static int cts_driver_probe(struct spi_device *client)
     cts_enable_gesture_wakeup(&cts_data->cts_dev);
 #endif
 
-	ret = cts_oem_init(cts_data);
-	if (ret < 0) {
-		cts_warn("Init oem specific faild %d", ret);
-		goto err_deinit_earjack_detect;
-	}
+    ret = sec_cmd_init(&cts_data->sec, chipone_commands, chipone_get_array_size(), SEC_CLASS_DEVT_TSP);
+    if (ret < 0) {
+        cts_err("%s: Failed to sec_cmd_init\n", __func__);
+    }
 
-	/* Init firmware upgrade work and schedule */
-	INIT_DELAYED_WORK(&cts_data->fw_upgrade_work, cts_firmware_upgrade_work);
-	queue_delayed_work(cts_data->workqueue, &cts_data->fw_upgrade_work, msecs_to_jiffies(5000));
+    ret = cts_oem_init(cts_data);
+    if (ret < 0) {
+        cts_warn("Init oem specific faild %d", ret);
+        goto err_deinit_earjack_detect;
+    }
+
+    /* Init firmware upgrade work and schedule */
+    INIT_DELAYED_WORK(&cts_data->fw_upgrade_work, cts_firmware_upgrade_work);
+    queue_delayed_work(cts_data->workqueue, &cts_data->fw_upgrade_work, msecs_to_jiffies(3000));
 
 #if 0
     ret = cts_start_device(&cts_data->cts_dev);
@@ -266,17 +275,18 @@ static int cts_driver_probe(struct spi_device *client)
 #ifdef CONFIG_MTK_PLATFORM
     tpd_load_status = 1;
 #endif /* CONFIG_MTK_PLATFORM */
+    tp_is_used = CHIPONE;
 
     return 0;
 
 err_deinit_earjack_detect:
-    // cts_deinit_earjack_detect(cts_data);
-    /*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 start*/
+    cts_deinit_earjack_detect(cts_data);
     cts_deinit_charger_detect(cts_data);
-    /*hs03s  code for DEVAL5625-127 by wangdeyan at 20210525 end*/
     cts_plat_free_irq(cts_data->pdata);
 err_deinit_sysfs:
+#ifdef CONFIG_CTS_SYSFS
     cts_sysfs_remove_device(&client->dev);
+#endif
 #ifdef CONFIG_CTS_LEGACY_TOOL
     cts_tool_deinit(cts_data);
 #endif /* CONFIG_CTS_LEGACY_TOOL */
@@ -317,9 +327,9 @@ err_free_cts_data:
 }
 
 #ifdef CONFIG_CTS_I2C_HOST
-static int cts_driver_remove(struct i2c_client *client)
+static void cts_driver_remove(struct i2c_client *client)
 #else
-static int cts_driver_remove(struct spi_device *client)
+static void cts_driver_remove(struct spi_device *client)
 #endif
 {
     struct chipone_ts_data *cts_data;
@@ -338,16 +348,15 @@ static int cts_driver_remove(struct spi_device *client)
             cts_warn("Stop device failed %d", ret);
         }
 
-		cts_oem_deinit(cts_data);
-
-        // cts_deinit_charger_detect(cts_data);
-        // cts_deinit_earjack_detect(cts_data);
+        cts_oem_deinit(cts_data);
 
         cts_plat_free_irq(cts_data->pdata);
 
         cts_tool_deinit(cts_data);
 
+#ifdef CONFIG_CTS_SYSFS
         cts_sysfs_remove_device(&client->dev);
+#endif
 
         cts_deinit_esd_protection(cts_data);
 
@@ -373,12 +382,9 @@ static int cts_driver_remove(struct spi_device *client)
             kfree(cts_data->pdata);
         }
         kfree(cts_data);
-    }else {
-        cts_warn("Chipone i2c driver remove while NULL chipone_ts_data");
-        return -EINVAL;
+    } else {
+        cts_warn("Chipone driver remove while NULL chipone_ts_data");
     }
-
-    return ret;
 }
 
 
@@ -631,24 +637,48 @@ static struct spi_driver cts_spi_driver = {
     .id_table = cts_device_id_table,
 };
 
-static int cts_driver_init(void)
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 start*/
+static int cts_detect_panel(void)
 {
-    int ret = 0;
+    if ((tp_get_boot_mode() != NORMAL_BOOT) && (tp_get_boot_mode() != ALARM_BOOT)) {
+        cts_err("tp init fail because boot_mode = %d\n",tp_get_boot_mode());
+        return -EINVAL;
+    }
 
+    if (saved_command_line == NULL) {
+        return -EFAULT;
+    }
+    if (strstr(saved_command_line, "lcd_nl9911c_hr_hr_mipi_hdp_video")) {
+        cts_info("%s:panel = lcd_nl9922c_jz_tm_mipi_fhd_video\n",__func__);
+        return 0;
+    }
+    if (strstr(saved_command_line, "lcd_nl9911c_hlt_hkc_mipi_hdp_video")) {
+        cts_info("%s:panel = lcd_nl9922c_jz_tm_mipi_fhd_video\n",__func__);
+        return 0;
+    }
+    return -EFAULT;
+}
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 end*/
+int cts_driver_init(void)
+{
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 start*/
     cts_info("Init");
 
 #ifdef CONFIG_CTS_I2C_HOST
-    ret = i2c_add_driver(&cts_i2c_driver);
+    return i2c_add_driver(&cts_i2c_driver);
 #else
-    ret = spi_register_driver(&cts_spi_driver);
+    pr_err("%s spi", __func__);
+    if (cts_detect_panel() == 0) {
+        return spi_register_driver(&cts_spi_driver);
+    } else {
+        cts_err("%s can not detect panel", __func__);
+        return -EFAULT;
+    }
 #endif
-
-    cts_info("Init return "CTS_ERR_FMT_STR, CTS_ERR_ARG(ret));
-
-    return ret;
+/*HS04_U code for SR-AL6398U-01-3  by zhengkunbang at 20230807 end*/
 }
 
-static void cts_driver_exit(void)
+void cts_driver_exit(void)
 {
     cts_info("Exit");
 

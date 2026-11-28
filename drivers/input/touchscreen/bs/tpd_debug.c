@@ -32,14 +32,14 @@ module_param(tpd_debug_time, int, 0644);
 
 void tpd_debug_set_time(void)
 {
-	struct timeval t;
+	struct timespec64 t;
 
 	if (!tpd_debug_time && !tpd_em_log)
 		return;
 
-	do_gettimeofday(&t);
+	ktime_get_real_ts64(&t);
 	tpd_last_2_int_time[0] = tpd_last_2_int_time[1];
-	tpd_last_2_int_time[1] = (t.tv_sec & 0xFFF) * 1000000 + t.tv_usec;
+	tpd_last_2_int_time[1] = (t.tv_sec & 0xFFF) * 1000000 + (t.tv_nsec / 1000);
 
 	/*  */
 	/* Start profiling while receive touch DOWN event */
@@ -258,18 +258,18 @@ static struct miscdevice tpd_debug_log_dev = {
 noinline void MET_touch(int raw_x, int raw_y,
 			int cal_x, int cal_y, int p, int down)
 {
-	struct timeval t;
+	struct timespec64 t;
 
-	do_gettimeofday(&t);
+	ktime_get_real_ts64(&t);
 	if ((tpd_down_status == 0 && down == 1) ||
 		(tpd_down_status == 1 && down == 0)) {
 		trace_MET_touch("EV_KEY",
-				t.tv_sec, t.tv_usec, "BTN_TOUCH", down);
+				(long)t.tv_sec, (long)(t.tv_nsec / 1000), "BTN_TOUCH", down);
 		tpd_down_status = !tpd_down_status;
 	}
 	if (tpd_down_status) {
-		trace_MET_touch("EV_ABS", t.tv_sec, t.tv_usec, "X", raw_x);
-		trace_MET_touch("EV_ABS", t.tv_sec, t.tv_usec, "Y", raw_y);
+		trace_MET_touch("EV_ABS", (long)t.tv_sec, (long)(t.tv_nsec / 1000), "X", raw_x);
+		trace_MET_touch("EV_ABS", (long)t.tv_sec, (long)(t.tv_nsec / 1000), "Y", raw_y);
 	}
 }
 
@@ -324,7 +324,8 @@ void tpd_em_log_store(int raw_x, int raw_y,
 {
 	/* static struct proc_dir_entry *entry = NULL; */
 	/* struct tpd_em_log_struct *tpd_em_log_struct_new; */
-	struct timeval t;
+	struct timespec64 ts;
+	unsigned long usec;
 	unsigned char *buffer = NULL;
 	/* unsigned int unit = tpd_log_line_buffer; */
 
@@ -335,50 +336,51 @@ void tpd_em_log_store(int raw_x, int raw_y,
 		pr_info("not buffer\n");
 		return;
 	}
-	do_gettimeofday(&t);
+	ktime_get_real_ts64(&ts);
+	usec = ts.tv_nsec / 1000;
 
 	if (down == TPD_TYPE_INT_DOWN) {
 		snprintf(buffer, tpd_log_line_buffer,
 			"[%5lu.%06lu][tpd_em_log] int trigger down\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec);
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec);
 	} else if (down == TPD_TYPE_INT_UP) {
 		snprintf(buffer, tpd_log_line_buffer,
 			"[%5lu.%06lu][tpd_em_log] int trigger up\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec);
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec);
 	} else if (down == TPD_TYPE_TIMER) {
 		snprintf(buffer, tpd_log_line_buffer,
 			"[%5lu.%06lu][tpd_em_log] timer trigger\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec);
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec);
 	} else if (down == TPD_TYPE_RAW_DATA) {
 		if (tpd_em_log == TPD_TYPE_RAW_DATA) {
 			snprintf(buffer, tpd_log_line_buffer,
 				 "[%5lu.%06lu][tpd_em_log]"
 				 SPLIT "rx=%d,ry=%d,rz1=%d,rz2=%d,p=%d,r\n",
-				 (t.tv_sec & 0xFFF), t.tv_usec,
+				 (unsigned long)(ts.tv_sec & 0xFFF), usec,
 				 raw_x, raw_y, cal_x, cal_y, p);
 		}
 	} else if (down == TPD_TYPE_REJECT1) {
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "the first or last point is rejected\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec);
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec);
 	} else if (down == TPD_TYPE_REJECT2) {
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "pressure(%d) > NICE_PRESSURE(%d), "
 			 SPLIT "debounce debt0:%d, debt1:%d, spl_num:%d\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec,
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec,
 			 raw_x, raw_y, cal_x, cal_y, p);
 	} else if (down == TPD_TYPE_FIST_LATENCY) {
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "The first touch latency is %d ms\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec, raw_x / 1000);
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec, raw_x / 1000);
 	} else if (down && tpd_down_status == 0) {
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "rx=%d,ry=%d,cx=%d,cy=%d,p=%d,d(+%ld ms)\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec,
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec,
 			 raw_x, raw_y, cal_x, cal_y, p,
 			 (tpd_last_2_int_time[1] -
 				tpd_last_2_int_time[0]) / 1000);
@@ -386,7 +388,7 @@ void tpd_em_log_store(int raw_x, int raw_y,
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "rx=%d,ry=%d,cx=%d,cy=%d,p=%d,d(+%ld ms)\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec,
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec,
 			 raw_x, raw_y, cal_x, cal_y, p,
 			 (tpd_last_2_int_time[1] -
 				tpd_last_2_int_time[0]) / 1000);
@@ -394,7 +396,7 @@ void tpd_em_log_store(int raw_x, int raw_y,
 		snprintf(buffer, tpd_log_line_buffer,
 			 "[%5lu.%06lu][tpd_em_log]"
 			 SPLIT "rx=%d,ry=%d,cx=%d,cy=%d,p=%d,u(+%ld ms)\n",
-			 (t.tv_sec & 0xFFF), t.tv_usec,
+			 (unsigned long)(ts.tv_sec & 0xFFF), usec,
 			 raw_x, raw_y, cal_x, cal_y, p,
 			 (tpd_last_2_int_time[1] -
 				tpd_last_2_int_time[0]) / 1000);

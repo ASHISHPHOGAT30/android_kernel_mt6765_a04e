@@ -23,6 +23,8 @@ enum {
 	MT6765_MEMIF_AWB,
 	MT6765_MEMIF_NUM,
 	MT6765_DAI_ADDA = MT6765_MEMIF_NUM,
+	MT6765_DAI_I2S_0,
+	MT6765_DAI_I2S_3,
 	MT6765_DAI_NUM,
 };
 
@@ -45,6 +47,7 @@ unsigned int mt6765_general_rate_transform(struct device *dev,
 					   unsigned int rate);
 
 int mt6765_dai_adda_register(struct mtk_base_afe *afe);
+int mt6765_dai_i2s_register(struct mtk_base_afe *afe);
 
 int mt6765_init_clock(struct mtk_base_afe *afe);
 int mt6765_afe_enable_clock(struct mtk_base_afe *afe);

@@ -5,12 +5,15 @@
 //
 // Based on the MT8365 EVK machine driver by Nicolas Belin.
 
+#include <linux/gpio/consumer.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 
+#include <sound/jack.h>
 #include <sound/soc.h>
+#include <sound/soc-jack.h>
 
 #include "mt6765-afe-common.h"
 
@@ -19,6 +22,8 @@ enum {
 	PIN_STATE_MOSI_ON,
 	PIN_STATE_MISO_OFF,
 	PIN_STATE_MISO_ON,
+	PIN_STATE_I2S3_OFF,
+	PIN_STATE_I2S3_ON,
 	PIN_STATE_MAX
 };
 
@@ -27,11 +32,16 @@ static const char * const mt6765_mt6357_pin_str[PIN_STATE_MAX] = {
 	"aud_mosi_on",
 	"aud_miso_off",
 	"aud_miso_on",
+	"aud_i2s3_off",
+	"aud_i2s3_on",
 };
 
 struct mt6765_mt6357_priv {
 	struct pinctrl *pinctrl;
 	struct pinctrl_state *pin_states[PIN_STATE_MAX];
+	struct snd_soc_jack headset_jack;
+	struct snd_soc_jack_gpio hp_jack_gpio;
+	bool has_spk_codec;
 };
 
 static int mt6765_mt6357_select_pins(struct snd_soc_pcm_runtime *rtd,
@@ -76,6 +86,30 @@ static const struct snd_soc_ops mt6765_mt6357_adda_ops = {
 	.shutdown = mt6765_mt6357_adda_shutdown,
 };
 
+static int mt6765_mt6357_i2s3_startup(struct snd_pcm_substream *substream)
+{
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct mt6765_mt6357_priv *priv = snd_soc_card_get_drvdata(rtd->card);
+
+	if (!IS_ERR_OR_NULL(priv->pin_states[PIN_STATE_I2S3_ON]))
+		pinctrl_select_state(priv->pinctrl, priv->pin_states[PIN_STATE_I2S3_ON]);
+	return 0;
+}
+
+static void mt6765_mt6357_i2s3_shutdown(struct snd_pcm_substream *substream)
+{
+	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+	struct mt6765_mt6357_priv *priv = snd_soc_card_get_drvdata(rtd->card);
+
+	if (!IS_ERR_OR_NULL(priv->pin_states[PIN_STATE_I2S3_OFF]))
+		pinctrl_select_state(priv->pinctrl, priv->pin_states[PIN_STATE_I2S3_OFF]);
+}
+
+static const struct snd_soc_ops mt6765_mt6357_i2s3_ops = {
+	.startup = mt6765_mt6357_i2s3_startup,
+	.shutdown = mt6765_mt6357_i2s3_shutdown,
+};
+
 SND_SOC_DAILINK_DEFS(playback1,
 		     DAILINK_COMP_ARRAY(COMP_CPU("DL1")),
 		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
@@ -96,6 +130,10 @@ SND_SOC_DAILINK_DEFS(primary_codec,
 		     DAILINK_COMP_ARRAY(COMP_CPU("ADDA")),
 		     DAILINK_COMP_ARRAY(COMP_CODEC("mt6357-sound",
 						   "mt6357-snd-codec-aif1")),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+SND_SOC_DAILINK_DEFS(i2s3_codec,
+		     DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
+		     DAILINK_COMP_ARRAY(COMP_CODEC(NULL, "rt5509-aif1")),
 		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
 
 #define MT6765_FE_LINK(_name, _stream_name, _dir, _defs)	\
@@ -127,6 +165,15 @@ static struct snd_soc_dai_link mt6765_mt6357_dai_links[] = {
 		.ops = &mt6765_mt6357_adda_ops,
 		SND_SOC_DAILINK_REG(primary_codec),
 	},
+	{
+		.name = "I2S3 Codec",
+		.no_pcm = 1,
+		.ignore_suspend = 1,
+		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF |
+			   SND_SOC_DAIFMT_CBS_CFS,
+		.ops = &mt6765_mt6357_i2s3_ops,
+		SND_SOC_DAILINK_REG(i2s3_codec),
+	},
 };
 
 static const struct snd_soc_dapm_widget mt6765_mt6357_widgets[] = {
@@ -152,13 +199,45 @@ static const struct snd_soc_dapm_route mt6765_mt6357_amp_routes[] = {
 	{"Speaker", NULL, "Speaker Amp OUT"},
 };
 
+static const struct snd_soc_dapm_route mt6765_mt6357_i2s_amp_routes[] = {
+	{"Speaker", NULL, "Spk OUT"},
+};
+
 static const struct snd_soc_dapm_route mt6765_mt6357_lineout_routes[] = {
 	{"Speaker", NULL, "Line out"},
 };
 
+static struct snd_soc_jack_pin mt6765_hp_jack_pins[] = {
+	{
+		.pin = "Headphone",
+		.mask = SND_JACK_HEADPHONE,
+	},
+};
+
 static int mt6765_mt6357_late_probe(struct snd_soc_card *card)
 {
+	struct mt6765_mt6357_priv *priv = snd_soc_card_get_drvdata(card);
 	struct snd_soc_dapm_context *dapm = snd_soc_card_to_dapm(card);
+	int ret;
+
+	if (device_property_present(card->dev, "hp-det-gpios")) {
+		ret = snd_soc_card_jack_new_pins(card, "Headphone Jack",
+						 SND_JACK_HEADPHONE,
+						 &priv->headset_jack,
+						 mt6765_hp_jack_pins,
+						 ARRAY_SIZE(mt6765_hp_jack_pins));
+		if (!ret) {
+			priv->hp_jack_gpio.name = "hp-det";
+			priv->hp_jack_gpio.report = SND_JACK_HEADPHONE;
+			priv->hp_jack_gpio.debounce_time = 200;
+			snd_soc_jack_add_gpiods(card->dev, &priv->headset_jack,
+						1, &priv->hp_jack_gpio);
+		}
+	}
+
+	if (priv->has_spk_codec)
+		return snd_soc_dapm_add_routes(dapm, mt6765_mt6357_i2s_amp_routes,
+					       ARRAY_SIZE(mt6765_mt6357_i2s_amp_routes));
 
 	if (card->num_aux_devs)
 		return snd_soc_dapm_add_routes(dapm, mt6765_mt6357_amp_routes,
@@ -213,7 +292,7 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 {
 	struct snd_soc_card *card = &mt6765_mt6357_card;
 	struct device *dev = &pdev->dev;
-	struct device_node *platform_node, *amp_node;
+	struct device_node *platform_node, *amp_node, *spk_codec_node;
 	struct snd_soc_dai_link *dai_link;
 	struct mt6765_mt6357_priv *priv;
 	int i, ret;
@@ -233,6 +312,27 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, -EINVAL,
 				     "Property 'mediatek,platform' missing or invalid\n");
 
+	spk_codec_node = of_parse_phandle(dev->of_node, "mediatek,speaker-codec", 0);
+	if (spk_codec_node) {
+		struct snd_soc_codec_conf *conf;
+
+		card->num_links = ARRAY_SIZE(mt6765_mt6357_dai_links);
+		mt6765_mt6357_dai_links[card->num_links - 1].codecs->of_node = spk_codec_node;
+		priv->has_spk_codec = true;
+
+		conf = devm_kzalloc(dev, sizeof(*conf), GFP_KERNEL);
+		if (!conf) {
+			ret = -ENOMEM;
+			goto err_put_spk_node;
+		}
+		conf->dlc.of_node = spk_codec_node;
+		conf->name_prefix = "Spk";
+		card->codec_conf = conf;
+		card->num_configs = 1;
+	} else {
+		card->num_links = ARRAY_SIZE(mt6765_mt6357_dai_links) - 1;
+	}
+
 	for_each_card_prelinks(card, i, dai_link) {
 		if (dai_link->platforms->name)
 			continue;
@@ -240,7 +340,7 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 	}
 
 	amp_node = of_parse_phandle(dev->of_node, "mediatek,speaker-amplifier", 0);
-	if (amp_node) {
+	if (amp_node && !spk_codec_node) {
 		struct snd_soc_aux_dev *aux;
 		struct snd_soc_codec_conf *conf;
 
@@ -270,6 +370,8 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 
 err_put_nodes:
 	of_node_put(amp_node);
+err_put_spk_node:
+	of_node_put(spk_codec_node);
 	of_node_put(platform_node);
 	return ret;
 }

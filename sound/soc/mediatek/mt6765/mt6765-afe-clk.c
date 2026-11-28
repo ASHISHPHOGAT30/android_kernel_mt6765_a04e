@@ -19,6 +19,8 @@ enum {
 	CLK_MUX_AUDIOINTBUS,
 	CLK_TOP_SYSPLL1_D4,
 	CLK_CLK26M,
+	CLK_I2S0_BCLK,
+	CLK_I2S3_BCLK,
 	CLK_NUM
 };
 
@@ -33,11 +35,14 @@ static const char *aud_clks[CLK_NUM] = {
 	[CLK_MUX_AUDIOINTBUS] = "top_mux_aud_intbus",
 	[CLK_TOP_SYSPLL1_D4] = "top_syspll1_d4",
 	[CLK_CLK26M] = "top_clk26m_clk",
+	[CLK_I2S0_BCLK] = "aud_i2s0_bclk",
+	[CLK_I2S3_BCLK] = "aud_i2s3_bclk",
 };
 
-/* AUDIO_TOP_CON0 power-down gates, owned by the audsys clock driver */
+/* AUDIO_TOP_CON0/CON1 power-down gates, owned by the audsys clock driver */
 static const int audsys_clks[] = {
 	CLK_AFE, CLK_DAC, CLK_DAC_PREDIS, CLK_ADC,
+	CLK_I2S0_BCLK, CLK_I2S3_BCLK,
 };
 
 int mt6765_init_clock(struct mtk_base_afe *afe)
@@ -51,7 +56,10 @@ int mt6765_init_clock(struct mtk_base_afe *afe)
 		return -ENOMEM;
 
 	for (i = 0; i < CLK_NUM; i++) {
-		afe_priv->clk[i] = devm_clk_get(afe->dev, aud_clks[i]);
+		if (i == CLK_I2S0_BCLK || i == CLK_I2S3_BCLK)
+			afe_priv->clk[i] = devm_clk_get_optional(afe->dev, aud_clks[i]);
+		else
+			afe_priv->clk[i] = devm_clk_get(afe->dev, aud_clks[i]);
 		if (IS_ERR(afe_priv->clk[i]))
 			return dev_err_probe(afe->dev, PTR_ERR(afe_priv->clk[i]),
 					     "failed to get clock %s\n",

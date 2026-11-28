@@ -787,6 +787,15 @@ config DRM_PANEL_RABBIT_R1
 	  r1. This uses the stock firmware's command sequence and relies on
 	  firmware-established power rails. Cold power-on is not supported yet.
 
+config DRM_PANEL_SAMSUNG_A04E
+	tristate "Samsung Galaxy A04e (SM-A042F) multi-panel MIPI DSI driver"
+	depends on OF && DRM_MIPI_DSI && GPIOLIB
+	depends on BACKLIGHT_CLASS_DEVICE
+	help
+	  Say Y here to enable support for Samsung Galaxy A04e (HS04/M04)
+	  720x1600 TDDI MIPI DSI LCD panels (JD9365T, GC7202, NL9911C) with
+	  MIPI DCS backlight and LK handoff support.
+
 config DRM_PANEL_RASPBERRYPI_TOUCHSCREEN
 	tristate "Raspberry Pi 7-inch touchscreen panel"
 	depends on DRM_MIPI_DSI

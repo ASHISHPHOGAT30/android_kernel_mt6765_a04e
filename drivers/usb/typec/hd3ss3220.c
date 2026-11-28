@@ -532,6 +532,7 @@ static void hd3ss3220_remove(struct i2c_client *client)
 
 static const struct of_device_id dev_ids[] = {
 	{ .compatible = "ti,hd3ss3220"},
+	{ .compatible = "sgm,sgm7220"},
 	{}
 };
 MODULE_DEVICE_TABLE(of, dev_ids);

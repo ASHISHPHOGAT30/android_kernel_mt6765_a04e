@@ -66,6 +66,13 @@ static const struct file_operations char_dev_fops = {
 	.poll = &port_char_dev_poll,/*use port char self API*/
 	.mmap = &port_dev_mmap,
 };
+
+#ifdef CONFIG_MTK_CCCI_SRIL
+const struct file_operations *ccci_get_port_char_ops(void)
+{
+	return &char_dev_fops;
+}
+#endif
 static int port_char_init(struct port_t *port)
 {
 	struct cdev *dev = NULL;
@@ -212,9 +219,25 @@ void port_char_dump_info(struct port_t *port, unsigned int flag)
 			port->rx_pkg_cnt, port->rx_drop_cnt,
 			port->tx_ch, port->tx_pkg_cnt);
 }
+#ifdef CONFIG_MTK_CCCI_SRIL
+static void port_char_md_state_notify(struct port_t *port, unsigned int state)
+{
+	if ((port->rx_ch == CCCI_RIL_IPC0_RX ||
+	     port->rx_ch == CCCI_RIL_IPC1_RX) &&
+	    (state == GATED || state == BOOT_WAITING_FOR_HS2 ||
+	     state == READY || state == RESET || state == EXCEPTION)) {
+		port->md_state_changed = 1;
+		wake_up_all(&port->rx_wq);
+	}
+}
+#endif
+
 struct port_ops char_port_ops = {
 	.init = &port_char_init,
 	.recv_skb = &port_char_recv_skb,
 	.dump_info = &port_char_dump_info,
+#ifdef CONFIG_MTK_CCCI_SRIL
+	.md_state_notify = &port_char_md_state_notify,
+#endif
 };
 

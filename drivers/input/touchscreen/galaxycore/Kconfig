@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+config TOUCHSCREEN_GCORE_GC7202
+	tristate "GalaxyCore GC7202 SPI TDDI touchscreen controller"
+	depends on SPI && TOUCHSCREEN_MTK_BS
+	help
+	  Say Y or M here if you have a GalaxyCore GC7202 SPI TDDI
+	  touchscreen controller.

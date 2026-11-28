@@ -270,4 +270,12 @@ config AW96103
 	  To compile this driver as a module, choose M here: the
 	  module will be called aw96103.
 
+config ABOV_SAR_A96T3X6
+	tristate "ABOV A96T3x6 capacitive SAR grip sensor"
+	select REGMAP_I2C
+	depends on I2C
+	help
+	  Say Y or M here to build the I2C proximity/SAR grip driver for
+	  ABOV A96T349 / A96T3x6 capacitive sensors.
+
 endmenu

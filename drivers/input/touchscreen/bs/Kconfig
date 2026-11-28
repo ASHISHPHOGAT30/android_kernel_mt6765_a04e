@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0
+menuconfig TOUCHSCREEN_MTK_BS
+	bool "MediaTek TPD touchscreen core framework"
+	help
+	  Say Y here to enable the MediaTek TPD core abstraction layer used by
+	  A04e SPI TDDI touchscreen drivers (Chipone NL9911C, Jadard JD9365T,
+	  and GalaxyCore GC7202).

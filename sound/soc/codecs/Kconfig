@@ -1829,13 +1829,34 @@ config SND_SOC_RT1320_SDW
 	select REGMAP_SOUNDWIRE
 	select REGMAP_SOUNDWIRE_MBQ
 
+config SND_SOC_RT5509
+	tristate "Richtek RT5509 Smart Amplifier - I2C"
+	depends on I2C
+	help
+	  Say Y or M here to enable support for the Richtek RT5509
+	  Class-D audio smart amplifier over I2C.
+
 config SND_SOC_RT5514
 	tristate
 	depends on I2C
 
+config SND_SOC_RT5509
+	tristate "Richtek RT5509 Smart Amplifier - I2C"
+	depends on I2C
+	help
+	  Say Y or M here to enable support for the Richtek RT5509
+	  Class-D audio smart amplifier over I2C.
+
 config SND_SOC_RT5514_SPI
 	tristate
 	depends on SPI_MASTER
+
+config SND_SOC_RT5509
+	tristate "Richtek RT5509 Smart Amplifier - I2C"
+	depends on I2C
+	help
+	  Say Y or M here to enable support for the Richtek RT5509
+	  Class-D audio smart amplifier over I2C.
 
 config SND_SOC_RT5514_SPI_BUILTIN
 	bool # force RT5514_SPI to be built-in to avoid link errors

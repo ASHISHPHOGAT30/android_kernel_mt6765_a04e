@@ -1083,11 +1083,27 @@ static int mt6357_gauge_read_present(struct mt6357_gauge *gauge, int *present)
 static int mt6357_gauge_read_status(struct mt6357_gauge *gauge, int *status)
 {
 	union power_supply_propval val;
+	struct power_supply *chg = gauge->charger;
+	bool put_chg = false;
 	int ret;
 
-	if (!gauge->charger)
+	if (!chg) {
+		chg = power_supply_get_by_name("sgm41513-charger");
+		put_chg = true;
+	}
+	if (!chg) {
+		int curr_ua = 0;
+
+		if (!mt6357_gauge_read_current(gauge, &curr_ua)) {
+			*status = curr_ua > 0 ? POWER_SUPPLY_STATUS_CHARGING
+					      : POWER_SUPPLY_STATUS_DISCHARGING;
+			return 0;
+		}
 		return -ENODATA;
-	ret = power_supply_get_property(gauge->charger, POWER_SUPPLY_PROP_STATUS, &val);
+	}
+	ret = power_supply_get_property(chg, POWER_SUPPLY_PROP_STATUS, &val);
+	if (put_chg)
+		power_supply_put(chg);
 	if (ret)
 		return ret;
 	if (val.intval < POWER_SUPPLY_STATUS_UNKNOWN || val.intval > POWER_SUPPLY_STATUS_FULL)
@@ -1151,10 +1167,9 @@ static void mt6357_gauge_stop_status(void *data)
 	cancel_delayed_work_sync(&gauge->status_work);
 }
 
-#if IS_ENABLED(CONFIG_BATTERY_MT6357_R1_SOC)
 /* Health follows the pack's alert temperatures (monitored-battery alert-celsius). */
 static int mt6357_gauge_read_health(struct mt6357_gauge *gauge,
-				    const struct power_supply_battery_info *info, int *health)
+				    struct power_supply_battery_info *info, int *health)
 {
 	int temp, ret;
 
@@ -1173,7 +1188,30 @@ static int mt6357_gauge_read_health(struct mt6357_gauge *gauge,
 		*health = POWER_SUPPLY_HEALTH_GOOD;
 	return 0;
 }
-#endif
+
+static int mt6357_gauge_read_ocv_capacity(struct mt6357_gauge *gauge,
+					  struct power_supply_battery_info *info,
+					  int *cap)
+{
+	int vbat_uv, curr_ua = 0, temp_dc = 250, ri_uohm, ocv_uv, ret;
+
+	if (!info || !info->ocv_table[0])
+		return -EINVAL;
+	ret = mt6357_gauge_read_voltage(gauge, &vbat_uv);
+	if (ret)
+		return ret;
+	if (!mt6357_gauge_read_current(gauge, &curr_ua)) {
+		ri_uohm = info->factory_internal_resistance_uohm > 0 ?
+			  info->factory_internal_resistance_uohm : 75000;
+		/* Positive current_ua means charging in standard power_supply ABI */
+		ocv_uv = vbat_uv - div_s64((s64)curr_ua * ri_uohm, 1000000);
+	} else {
+		ocv_uv = vbat_uv;
+	}
+	mt6357_gauge_read_temperature(gauge, &temp_dc);
+	*cap = clamp(power_supply_batinfo_ocv2cap(info, ocv_uv, temp_dc / 10), 0, 100);
+	return 0;
+}
 
 static int mt6357_gauge_get_property(struct power_supply *psy,
 				     enum power_supply_property psp,
@@ -1198,6 +1236,17 @@ static int mt6357_gauge_get_property(struct power_supply *psy,
 	}
 #endif
 	switch (psp) {
+	case POWER_SUPPLY_PROP_CAPACITY:
+		return mt6357_gauge_read_ocv_capacity(gauge, psy->battery_info,
+						      &val->intval);
+	case POWER_SUPPLY_PROP_CHARGE_FULL:
+	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
+		if (!psy->battery_info || psy->battery_info->charge_full_design_uah <= 0)
+			return -EINVAL;
+		val->intval = psy->battery_info->charge_full_design_uah;
+		return 0;
+	case POWER_SUPPLY_PROP_HEALTH:
+		return mt6357_gauge_read_health(gauge, psy->battery_info, &val->intval);
 	case POWER_SUPPLY_PROP_STATUS:
 		return mt6357_gauge_read_status(gauge, &val->intval);
 	case POWER_SUPPLY_PROP_PRESENT:
@@ -1248,6 +1297,14 @@ static const enum power_supply_property mt6357_gauge_soc_properties[] = {
 };
 #endif
 
+static const enum power_supply_property mt6357_gauge_ocv_properties[] = {
+	POWER_SUPPLY_PROP_PRESENT, POWER_SUPPLY_PROP_CURRENT_NOW,
+	POWER_SUPPLY_PROP_CHARGE_COUNTER, POWER_SUPPLY_PROP_VOLTAGE_NOW,
+	POWER_SUPPLY_PROP_TEMP, POWER_SUPPLY_PROP_STATUS, POWER_SUPPLY_PROP_CAPACITY,
+	POWER_SUPPLY_PROP_CHARGE_FULL, POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+	POWER_SUPPLY_PROP_HEALTH,
+};
+
 /* A class iterator may retain psy after unregister, so keep its descriptor static. */
 #define MT6357_GAUGE_DESC(_properties, _count) { \
 	.name = "mt6357-battery", \
@@ -1261,6 +1318,9 @@ static const enum power_supply_property mt6357_gauge_soc_properties[] = {
 static const struct power_supply_desc mt6357_gauge_soc_desc =
 	MT6357_GAUGE_DESC(mt6357_gauge_soc_properties, ARRAY_SIZE(mt6357_gauge_soc_properties));
 #endif
+
+static const struct power_supply_desc mt6357_gauge_ocv_desc =
+	MT6357_GAUGE_DESC(mt6357_gauge_ocv_properties, ARRAY_SIZE(mt6357_gauge_ocv_properties));
 
 static const struct power_supply_desc mt6357_gauge_desc =
 	MT6357_GAUGE_DESC(mt6357_gauge_properties, 3);
@@ -1509,6 +1569,8 @@ static int mt6357_gauge_probe(struct platform_device *pdev)
 	if (gauge->soc.enabled)
 		gauge->desc = &mt6357_gauge_soc_desc;
 #endif
+	if (!gauge->soc.enabled && device_property_present(dev, "monitored-battery"))
+		gauge->desc = &mt6357_gauge_ocv_desc;
 	platform_set_drvdata(pdev, gauge);
 	config.drv_data = gauge;
 	config.fwnode = dev_fwnode(dev);

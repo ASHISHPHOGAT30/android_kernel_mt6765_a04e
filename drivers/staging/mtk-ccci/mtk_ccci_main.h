@@ -16,4 +16,9 @@ int ccci_ccif_hif_init(struct platform_device *pdev,
 int ccci_cldma_hif_init(struct platform_device *pdev,
 	unsigned char hif_id, unsigned char md_id);
 
+#ifdef CONFIG_MTK_CCCI_SRIL
+const struct file_operations *ccci_get_port_char_ops(void);
+int samsung_mif_init(void);
+#endif
+
 #endif /* __MTK_CCCI_MAIN_H__ */

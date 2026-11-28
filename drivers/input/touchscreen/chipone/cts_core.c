@@ -966,24 +966,31 @@ int cts_hw_reg_readsb_retry(const struct cts_device *cts_dev,
     return cts_sram_readsb_retry(cts_dev, reg_addr, dst, len, retry, delay);
 }
 
-static const struct cts_sfctrl icnl9911_sfctrl = {
+const static struct cts_sfctrl icnl9911_sfctrl = {
     .reg_base = 0x34000,
-    .xchg_sram_base = (80 - 1) * 1024,
-    .xchg_sram_size = 1024, /* For non firmware programming */
+    .xchg_sram_base = 80 * 1024u,
+    .xchg_sram_size = 16 * 1024u, /* For non firmware programming */
     .ops = &cts_sfctrlv2_ops
 };
 
-static const struct cts_sfctrl icnl9911s_sfctrl = {
+const static struct cts_sfctrl icnl9911s_sfctrl = {
     .reg_base = 0x34000,
-    .xchg_sram_base = (64 - 1) * 1024,
-    .xchg_sram_size = 1024, /* For non firmware programming */
+    .xchg_sram_base = 64 * 1024u,
+    .xchg_sram_size = 16 * 1024u, /* For non firmware programming */
     .ops = &cts_sfctrlv2_ops
 };
 
-static const struct cts_sfctrl icnl9911c_sfctrl = {
+const static struct cts_sfctrl icnl9911c_sfctrl = {
     .reg_base = 0x34000,
-    .xchg_sram_base = (64 - 1) * 1024,
-    .xchg_sram_size = 1024, /* For non firmware programming */
+    .xchg_sram_base = 64 * 1024u,
+    .xchg_sram_size = 16 * 1024u, /* For non firmware programming */
+    .ops = &cts_sfctrlv2_ops
+};
+
+const static struct cts_sfctrl icnl9911d_sfctrl = {
+    .reg_base = 0x34000,
+    .xchg_sram_base = 80 * 1024u,
+    .xchg_sram_size = 16 * 1024u, /* For non firmware programming */
     .ops = &cts_sfctrlv2_ops
 };
 
@@ -1070,7 +1077,7 @@ static int icnl9911s_set_access_ddi_reg(struct cts_device *cts_dev, bool enable)
     return 0;
 }
 
-static const struct cts_device_hwdata cts_device_hwdatas[] = {
+const static struct cts_device_hwdata cts_device_hwdatas[] = {
     {
         .name = "ICNL9911",
         .hwid = CTS_DEV_HWID_ICNL9911,
@@ -1109,6 +1116,19 @@ static const struct cts_device_hwdata cts_device_hwdatas[] = {
 
         .sfctrl = &icnl9911c_sfctrl,
         .enable_access_ddi_reg = icnl9911s_set_access_ddi_reg,
+    },
+    {
+        .name = "ICNL9911D",
+        .hwid = CTS_DEV_HWID_ICNL9911D,
+        .fwid = CTS_DEV_FWID_ICNL9911D,
+        .num_row = 32,
+        .num_col = 18,
+        .sram_size = 80 * 1024,
+
+        .program_addr_width = 3,
+
+        .sfctrl = &icnl9911d_sfctrl,
+        .enable_access_ddi_reg = icnl9911s_set_access_ddi_reg,
     }
 };
 
@@ -1130,7 +1150,7 @@ static int cts_init_device_hwdata(struct cts_device *cts_dev,
     return -EINVAL;
 }
 
-static const char *cts_work_mode2str(enum cts_work_mode work_mode)
+const char *cts_work_mode2str(enum cts_work_mode work_mode)
 {
 #define case_work_mode(mode) \
     case CTS_WORK_MODE_ ## mode: return #mode "_MODE"
@@ -1257,7 +1277,173 @@ static int cts_get_touchinfo(const struct cts_device *cts_dev,
     return cts_fw_reg_readsb(cts_dev, CTS_DEVICE_FW_REG_TOUCH_INFO,
             touch_info, sizeof(*touch_info));
 }
+/*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 start*/
+/**
+*Name: <cts_charger_notify_work>
+*Author: <tangsumian1>
+*Date: <2022/08/27>
+*Param: <struct work_struct *work>
+*Return: <NA>
+*Purpose: <charger notify work>
+*/
+static void cts_charger_notify_work(struct work_struct *work)
+{
+    int ret = 0;
+    if (NULL == work) {
+        cts_err("%s:  parameter work are null!", __func__);
+        return;
+    }
+    cts_info("noti_value = %d,Set dev charger %s",
+        chipone_ts_data->usb_plug_status, chipone_ts_data->usb_plug_status ? "ATTACHED" : "DETATCHED");
+    /*hs04_T code for DEAL6398A-1920 by tangsumian1 at 20221103 start*/
+    cts_lock_device(&chipone_ts_data->cts_dev);
+    ret = cts_send_command(&chipone_ts_data->cts_dev,
+        chipone_ts_data->usb_plug_status ? CTS_CMD_CHARGER_ATTACHED : CTS_CMD_CHARGER_DETACHED);
+    cts_unlock_device(&chipone_ts_data->cts_dev);
+    /*hs04_T code for DEAL6398A-1920 by tangsumian1 at 20221103 end*/
+    if (ret) {
+        cts_err("Send CMD_CHARGER_%s failed %d",
+            chipone_ts_data->usb_plug_status ? "ATTACHED" : "DETACHED", ret);
+    }
+}
+/**
+*Name: <cts_charger_notifier_callback>
+*Author: <tangsumian1>
+*Date: <2022/08/27>
+*Param: <struct notifier_block *nb, unsigned long val, void *v>
+*Return: <charger result>
+*Purpose: <charger notifier callback>
+*/
+static int cts_charger_notifier_callback(struct notifier_block *nb, unsigned long val, void *v)
+{
+    int ret = 0;
+    struct power_supply *psy = NULL;
+    union power_supply_propval prop;
 
+    if (chipone_ts_data->fw_update_stat != 1) {
+        return 0;
+    }
+    psy = power_supply_get_by_name("usb");
+    if (!psy) {
+        cts_err("Couldn't get usbpsy");
+        return -EINVAL;
+    }
+    if (!strcmp(psy->desc->name, "usb")) {
+        if (psy && val == POWER_SUPPLY_PROP_STATUS) {
+            ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &prop);
+            cts_info("cts_charger_notifier_callback, prop.intval=%d,usb_plug_status=%d!",prop.intval,chipone_ts_data->usb_plug_status);
+            if (ret < 0) {
+                cts_err("Couldn't get POWER_SUPPLY_PROP_ONLINE rc=%d", ret);
+                return ret;
+            } else {
+                if (prop.intval != chipone_ts_data->usb_plug_status) {
+                    cts_info("usb_plug_status = %d", prop.intval);
+                    chipone_ts_data->usb_plug_status = prop.intval;
+                    if ((chipone_ts_data->cts_dev.rtdata.suspended == false) && (chipone_ts_data->cts_charger_notify_wq != NULL)) {
+                        queue_work(chipone_ts_data->cts_charger_notify_wq, &chipone_ts_data->charger_notify_work);
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+/**
+*Name: <cts_charger_init>
+*Author: <tangsumian1>
+*Date: <2022/08/27>
+*Param: <NA>
+*Return: <NA>
+*Purpose: <charger_init>
+*/
+void cts_charger_init(void)
+{
+    int ret = 0;
+    struct power_supply *psy = NULL;
+    union power_supply_propval prop;
+    chipone_ts_data->cts_charger_notify_wq = create_singlethread_workqueue("cts_charger_wq");
+    if (!chipone_ts_data->cts_charger_notify_wq) {
+        cts_err("allocate cts_charger_notify_wq failed");
+        return;
+    }
+    INIT_WORK(&chipone_ts_data->charger_notify_work, cts_charger_notify_work);
+    chipone_ts_data->charger_notif.notifier_call = cts_charger_notifier_callback;
+    ret = power_supply_reg_notifier(&chipone_ts_data->charger_notif);
+    if (ret) {
+        cts_err("Unable to register charger_notifier: %d",ret);
+    }
+    /* if power supply supplier registered brfore TP
+    * ps_notify_callback will not receive PSY_EVENT_PROP_ADDED
+    * event, and will cause miss to set TP into charger state.
+    * So check PS state in probe.
+    */
+    psy = power_supply_get_by_name("usb");
+    if (psy) {
+        ret = power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &prop);
+        if (ret < 0) {
+            cts_err("Couldn't get POWER_SUPPLY_PROP_ONLINE rc=%d", ret);
+        } else {
+            chipone_ts_data->usb_plug_status = prop.intval;
+            cts_dbg("boot check usb_plug_status = %d", prop.intval);
+        }
+    }
+}
+/**
+*Name: <cts_earphone_notifier_callback>
+*Author: <tangsumian1>
+*Date: <2022/08/27>
+*Param: <struct notifier_block *nb, unsigned long event, void *ptr>
+*Return: <earphone result>
+*Purpose: <earphone notifier callback>
+*/
+static int cts_earphone_notifier_callback(struct notifier_block *nb, unsigned long event, void *ptr)
+{
+    int ret = 0;
+    static int earphone_pre_status = 0;
+    //int earphone_status = 0;
+    cts_info("in %s\n",__func__);
+    if (event == EARPHONE_PLUGIN_STATE) {
+        chipone_ts_data->earphone_status = 1;
+        cts_info("earphone in");
+    } else if (event == EARPHONE_PLUGOUT_STATE) {
+        chipone_ts_data->earphone_status = 0;
+        cts_info("earphone out");
+    } else {
+        return -EINVAL;
+    }
+    if (earphone_pre_status != chipone_ts_data->earphone_status) {
+        /*hs04_T code for DEAL6398A-1920 by tangsumian1 at 20221103 start*/
+        cts_lock_device(&chipone_ts_data->cts_dev);
+        ret = cts_set_dev_earjack_attached(&chipone_ts_data->cts_dev,chipone_ts_data->earphone_status);
+        cts_unlock_device(&chipone_ts_data->cts_dev);
+        /*hs04_T code for DEAL6398A-1920 by tangsumian1 at 20221103 end*/
+        if (ret) {
+            cts_err("cts_set_dev_earjack_attached error");
+            return ret;
+        }
+        earphone_pre_status = chipone_ts_data->earphone_status;
+    }
+
+    return 0;
+}
+/**
+*Name: <cts_earphone_init>
+*Author: <tangsumian1>
+*Date: <2022/08/27>
+*Param: <NA>
+*Return: <NA>
+*Purpose: <earphone init>
+*/
+void cts_earphone_init(void)
+{
+    int ret = 0;
+    chipone_ts_data->earphone_notif.notifier_call = cts_earphone_notifier_callback;
+    ret = headset_notifier_register(&chipone_ts_data->earphone_notif);
+    if (ret) {
+        cts_err("Unable to register earphone_notifier: %d",ret);
+    }
+}
+/*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 end*/
 int cts_get_panel_param(const struct cts_device *cts_dev,
         void *param, size_t size)
 {
@@ -1994,6 +2180,9 @@ int cts_suspend_device(struct cts_device *cts_dev)
               return ret;
         }
     }
+
+    cts_info("Set suspend mode:%s", cts_dev->rtdata.gesture_wakeup_enabled ? "gesture" : "sleep");
+
     ret = cts_send_command(cts_dev,
         cts_dev->rtdata.gesture_wakeup_enabled ?
             CTS_CMD_SUSPEND_WITH_GESTURE : CTS_CMD_SUSPEND);
@@ -2054,7 +2243,13 @@ int cts_resume_device(struct cts_device *cts_dev)
             goto err_set_program_mode;
         }
     }
-
+    /*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 start*/
+    ret = cts_set_dev_earjack_attached(&chipone_ts_data->cts_dev,chipone_ts_data->earphone_status);
+    if (ret) {
+        cts_err("cts_set_dev_earjack_attached error");
+        return ret;
+    }
+    /*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 end*/
 #ifdef CONFIG_CTS_CHARGER_DETECT
     if (cts_is_charger_exist(cts_dev)) {
         int r = cts_set_dev_charger_attached(cts_dev, true);
@@ -2116,7 +2311,7 @@ static inline void cts_init_rtdata_with_normal_mode(struct cts_device *cts_dev)
 
 int cts_enter_program_mode(struct cts_device *cts_dev)
 {
-    static const u8 magic_num[] = {0xCC, 0x33, 0x55, 0x5A};
+    const static u8 magic_num[] = {0xCC, 0x33, 0x55, 0x5A};
     u8  boot_mode;
     int ret;
 
@@ -2708,12 +2903,12 @@ int cts_get_gesture_info(const struct cts_device *cts_dev,
 static void cts_esd_protection_work(struct work_struct *work)
 {
     struct chipone_ts_data *cts_data;
-	struct cts_device *cts_dev;
+    struct cts_device *cts_dev;
     int ret;
 
     cts_info("ESD protection work");
     cts_data = container_of(work, struct chipone_ts_data, esd_work.work);
-	cts_dev = &cts_data->cts_dev;
+    cts_dev = &cts_data->cts_dev;
     cts_lock_device(&cts_data->cts_dev);
 #ifdef CONFIG_CTS_I2C_HOST
     if (!cts_plat_is_i2c_online(cts_data->pdata, CTS_DEV_NORMAL_MODE_I2CADDR))
@@ -2808,6 +3003,8 @@ void cts_deinit_esd_protection(struct chipone_ts_data *cts_data)
 #ifdef CONFIG_CTS_GLOVE
 int cts_enter_glove_mode(const struct cts_device *cts_dev)
 {
+    int ret;
+
     cts_info("Enter glove mode");
 
     ret = cts_fw_reg_writeb(cts_dev, CTS_DEVICE_FW_REG_GLOVE_MODE, 1);
@@ -2822,6 +3019,8 @@ int cts_enter_glove_mode(const struct cts_device *cts_dev)
 
 int cts_exit_glove_mode(const struct cts_device *cts_dev)
 {
+    int ret;
+
     cts_info("Exit glove mode");
 
     ret = cts_fw_reg_writeb(cts_dev, CTS_DEVICE_FW_REG_GLOVE_MODE, 0);
@@ -2911,7 +3110,7 @@ int cts_set_dev_earjack_attached(struct cts_device *cts_dev, bool attached)
 }
 #endif /* CONFIG_CTS_EARJACK_DETECT */
 
-static int cts_enable_fw_log_redirect(struct cts_device *cts_dev)
+int cts_enable_fw_log_redirect(struct cts_device *cts_dev)
 {
     int ret;
 
@@ -2925,7 +3124,7 @@ static int cts_enable_fw_log_redirect(struct cts_device *cts_dev)
     return ret;
 }
 
-static int cts_disable_fw_log_redirect(struct cts_device *cts_dev)
+int cts_disable_fw_log_redirect(struct cts_device *cts_dev)
 {
     int ret;
 
@@ -2944,7 +3143,7 @@ bool cts_is_fw_log_redirect(struct cts_device *cts_dev)
     return cts_dev->rtdata.fw_log_redirect_enabled;
 }
 
-static int cts_fw_log_show_finish(struct cts_device *cts_dev)
+int cts_fw_log_show_finish(struct cts_device *cts_dev)
 {
     int ret;
 
@@ -3201,21 +3400,8 @@ int cts_start_driver_log_redirect(const char *filepath, bool append_to_file,
         cts_log_buf_wr_size = 0;
     }
 
-    if (filepath && filepath[0]) {
-        cts_info(" - Start driver log to file  : '%s' level: %d",
-            filepath, log_level);
-        cts_log_filp = filp_open(filepath,
-            O_WRONLY | O_CREAT | (append_to_file ? O_APPEND : O_TRUNC),
-            S_IRUGO | S_IWUGO);
-        if (IS_ERR(cts_log_filp)) {
-            ret = PTR_ERR(cts_log_filp);
-            cts_log_filp = NULL;
-            cts_err("Open file '%s' for driver log failed %d",
-                filepath, ret);
-        } else {
-            cts_write_file(cts_log_filp, START_BANNER, strlen(START_BANNER));
-        }
-    }
+    if (filepath && filepath[0])
+        cts_info(" - File logging disabled on mainline (%s)", filepath);
 
     cts_log_redirect = true;
 
@@ -3232,18 +3418,8 @@ void cts_stop_driver_log_redirect(void)
 
     cts_info("Stop driver log redirect");
 
-    if (cts_log_filp) {
-        int ret;
-
-        cts_info(" - Stop driver log to file");
-
-        cts_write_file(cts_log_filp, END_BANNER, strlen(END_BANNER));
-        ret = filp_close(cts_log_filp, NULL);
-        if (ret) {
-            cts_err("Close driver log file failed %d", ret);
-        }
+    if (cts_log_filp)
         cts_log_filp = NULL;
-    }
 
     if (cts_log_buffer) {
         cts_info(" - Stop driver log to buffer");
@@ -3295,6 +3471,50 @@ void cts_log(int level, const char *fmt, ...)
     va_end(args);
 }
 
+/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 start*/
+static int cts_get_tp_module(void)
+{
+    int i;
+    char *command_line = saved_command_line;
+
+    for (i = 0; i < ARRAY_SIZE(cts_module_list); i++) {
+        if (NULL != strstr(command_line, cts_module_list[i].lcd_name)) {
+            return cts_module_list[i].fw_num;
+        }
+    }
+
+    cts_info("%s: Not find tp module !!\n", __func__);
+
+    return MODEL_DEFAULT;
+}
+
+static void cts_update_module_info(void)
+{
+    int module = 0;
+
+    cts_info("%s: start", __func__);
+    module = cts_get_tp_module();
+    switch (module)
+    {
+    case MODEL_HLT_HKC:
+        chipone_ts_data->firmware_filepath = "/vendor/firmware/hlt_hkc_firmware_nl9911c.bin";
+        mtp_chip_name = "HKC_NL9911C";
+        break;
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 start*/
+    case MODEL_HR_HR:
+        chipone_ts_data->firmware_filepath = "/vendor/firmware/hr_hr_firmware_nl9911c.bin";
+        mtp_chip_name = "HR_NL9911C";
+        break;
+/*hs04 code for SR-AL6398A-01-676 by tangsumian1 at 20220722 end*/
+    default:
+        chipone_ts_data->firmware_filepath = "UNKNOWN";
+        mtp_chip_name = "UNKNOWN";
+        break;
+    }
+    cts_info("%s: end, mtp_chip_name = %s", __func__, mtp_chip_name);
+}
+/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 end*/
+
 void cts_firmware_upgrade_work(struct work_struct *work)
 {
     struct chipone_ts_data *cts_data;
@@ -3308,6 +3528,15 @@ void cts_firmware_upgrade_work(struct work_struct *work)
     cts_data = container_of(work, struct chipone_ts_data,
         fw_upgrade_work.work);
     cts_dev = &cts_data->cts_dev;
+
+    ret = sysfs_create_link(&cts_data->sec.fac_dev->kobj, &tpd->dev->dev.kobj, "input");
+    if (ret < 0) {
+        cts_err("%s: Failed to sysfs_create_link,ret is %d", __func__, ret);
+    }
+
+    /*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 start*/
+    cts_update_module_info();
+    /*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 end*/
 
     firmware = cts_request_firmware(cts_dev, cts_dev->hwdata->hwid,
         CTS_DEV_FWID_ANY, cts_dev->fwdata.version);

@@ -44,7 +44,16 @@ static int __init mtk_ccci_init(void)
 		return PTR_ERR(topckgen);
 	regmap_clear_bits(topckgen, TOPCKGEN_CLK_MODE, TOPCKGEN_MD_CLK_GATE);
 
-	return modem_cd_init();
+	ret = modem_cd_init();
+#ifdef CONFIG_MTK_CCCI_SRIL
+	if (!ret) {
+		int mif_ret = samsung_mif_init();
+
+		if (mif_ret)
+			pr_warn("ccci: samsung mif init failed (%d)\n", mif_ret);
+	}
+#endif
+	return ret;
 }
 module_init(mtk_ccci_init);
 

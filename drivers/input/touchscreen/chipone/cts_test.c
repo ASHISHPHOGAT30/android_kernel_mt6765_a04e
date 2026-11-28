@@ -130,68 +130,6 @@ static int set_fw_work_mode(struct cts_device *cts_dev, u8 mode)
     return (retries >= 1000 ? -ETIMEDOUT : 0);
 }
 
-static int set_display_state(struct cts_device *cts_dev, bool active)
-{
-    int ret;
-    u8  access_flag;
-
-    cts_info("Set display state to %s", active ? "ACTIVE" : "SLEEP");
-
-    ret = cts_hw_reg_readb(cts_dev, 0x3002C, &access_flag);
-    if (ret) {
-        cts_err("Read display access flag failed %d", ret);
-        return ret;
-    }
-
-    ret = cts_hw_reg_writeb(cts_dev, 0x3002C, access_flag | 0x01);
-    if (ret) {
-        cts_err("Write display access flag %02x failed %d", access_flag, ret);
-        return ret;
-    }
-
-    if (active) {
-        ret = cts_hw_reg_writeb(cts_dev, 0x3C044, 0x55);
-        if (ret) {
-            cts_err("Write DCS-CMD11 fail");
-            return ret;
-        }
-
-        msleep(100);
-
-        ret = cts_hw_reg_writeb(cts_dev, 0x3C0A4, 0x55);
-        if (ret) {
-            cts_err("Write DCS-CMD29 fail");
-            return ret;
-        }
-
-        msleep(100);
-    } else {
-        ret = cts_hw_reg_writeb(cts_dev, 0x3C0A0, 0x55);
-        if (ret) {
-            cts_err("Write DCS-CMD28 fail");
-            return ret;
-        }
-
-        msleep(100);
-
-        ret = cts_hw_reg_writeb(cts_dev, 0x3C040, 0x55);
-        if (ret) {
-            cts_err("Write DCS-CMD10 fail");
-            return ret;
-        }
-
-        msleep(100);
-    }
-
-    ret = cts_hw_reg_writeb(cts_dev, 0x3002C, access_flag);
-    if (ret) {
-        cts_err("Restore display access flag %02x failed %d", access_flag, ret);
-        return ret;
-    }
-
-    return 0;
-}
-
 static int wait_test_complete(struct cts_device *cts_dev, int skip_frames)
 {
     int ret, i, j;
@@ -355,7 +293,11 @@ int cts_write_file(struct file *filp, const void *data, size_t size)
     return ret;
 }
 
-/* int cts_mkdir_for_file(const char *filepath, umode_t mode)
+/* Make directory for filepath
+ * If filepath = "/A/B/C/D.file", it will make dir /A/B/C recursive
+ * like userspace mkdir -p
+ */
+int cts_mkdir_for_file(const char *filepath, umode_t mode)
 {
     char *dirname = NULL;
     int   dirname_len;
@@ -391,18 +333,18 @@ int cts_write_file(struct file *filp, const void *data, size_t size)
     fs = get_fs();
     set_fs(KERNEL_DS);
 
-    s = dirname + 1;   // Skip leading '/'
+    s = dirname + 1;   /* Skip leading '/' */
     while (1) {
         char c = '\0';
 
-        // Bypass leading non-'/'s and then subsequent '/'s
+        /* Bypass leading non-'/'s and then subsequent '/'s */
         while (*s) {
             if (*s == '/') {
                 do {
                     ++s;
                 } while (*s == '/');
-                c = *s;     // Save current char
-                *s = '\0';  // and replace it with nul
+                c = *s;     /* Save current char */
+                *s = '\0';  /* and replace it with nul */
                 break;
             }
             ++s;
@@ -417,15 +359,15 @@ int cts_write_file(struct file *filp, const void *data, size_t size)
         if (ret < 0 && ret != -EEXIST) {
             cts_info("Create dir '%s' failed %d(%s)",
                 dirname, ret, cts_strerror(ret));
-            // Remove any inserted nul from the path
+            /* Remove any inserted nul from the path */
             *s = c;
             break;
         }
-        // Reset ret to 0 if return -EEXIST
+        /* Reset ret to 0 if return -EEXIST */
         ret = 0;
 
         if (c) {
-            // Remove any inserted nul from the path
+            /* Remove any inserted nul from the path */
             *s = c;
         } else {
             break;
@@ -439,7 +381,7 @@ int cts_write_file(struct file *filp, const void *data, size_t size)
     }
 
     return ret;
-} */
+}
 
 struct file *cts_test_data_filp = NULL;
 int cts_start_dump_test_data_to_file(const char *filepath, bool append_to_file)
@@ -812,8 +754,6 @@ int cts_test_short(struct cts_device *cts_dev,
     int  loopcnt;
     int  ret;
     u16 *test_result = NULL;
-    bool recovery_display_state = false;
-    u8   need_display_on;
     u8   feature_ver;
     ktime_t start_time, end_time, delta_time;
 
@@ -988,83 +928,27 @@ int cts_test_short(struct cts_device *cts_dev,
         test_result += num_nodes;
     }
 
-    ret = cts_fw_reg_readb(cts_dev,
-        CTS_DEVICE_FW_REG_TEST_WITH_DISPLAY_ON, &need_display_on);
-    if (ret) {
-        cts_err("Read need display on register failed %d", ret);
-        goto stop_dump_test_data_to_file;
-    }
-
-    if (need_display_on == 0) {
-        ret = set_display_state(cts_dev, false);
-        if (ret) {
-            cts_err("Set display state to SLEEP failed %d", ret);
-            goto stop_dump_test_data_to_file;
-        }
-        recovery_display_state = true;
-    }
-
     /*
      * Short between colums
      */
     cts_info("Test short between columns");
 
-#if 0
-    ret = set_fw_test_type(cts_dev, CTS_TEST_SHORT);
-    if (ret) {
-        cts_err("Set test type to SHORT failed %d", ret);
-        return ret;
-    }
-#endif
-
     ret = set_short_test_type(cts_dev, CTS_SHORT_TEST_BETWEEN_COLS);
     if (ret) {
         cts_err("Set short test type to BETWEEN_COLS failed %d", ret);
-        goto recovery_display_state;
-    }
-
-#if 0
-    ret = set_fw_work_mode(cts_dev, CTS_FIRMWARE_WORK_MODE_TEST);
-    if (ret) {
-        cts_err("Set firmware work mode to WORK_MODE_TEST failed %d",
-            ret);
-        return ret;
-    }
-#endif
-
-    if (need_display_on == 0) {
-        cts_info("Skip first frame data");
-
-        ret = wait_test_complete(cts_dev, 0);
-        if (ret) {
-            cts_err("Wait test complete failed %d", ret);
-            goto recovery_display_state;
-        }
-
-        ret = get_test_result(cts_dev, test_result);
-        if (ret) {
-            cts_err("Read skip test result failed %d", ret);
-            goto recovery_display_state;
-        }
-
-        ret = set_short_test_type(cts_dev, CTS_SHORT_TEST_BETWEEN_COLS);
-        if (ret) {
-            cts_err("Set short test type to BETWEEN_COLS failed %d",
-                ret);
-            goto recovery_display_state;
-        }
+        goto stop_dump_test_data_to_file;
     }
 
     ret = wait_test_complete(cts_dev, 0);
     if (ret) {
         cts_err("Wait test complete failed %d", ret);
-        goto recovery_display_state;
+        goto stop_dump_test_data_to_file;
     }
 
     ret = get_test_result(cts_dev, test_result);
     if (ret) {
         cts_err("Read test result failed %d", ret);
-        goto recovery_display_state;
+        goto stop_dump_test_data_to_file;
     }
 
     if (dump_test_data_to_user) {
@@ -1083,7 +967,7 @@ int cts_test_short(struct cts_device *cts_dev,
         if (ret) {
             cts_err("Short between columns test failed %d", ret);
             if (stop_if_failed) {
-                goto recovery_display_state;
+                goto stop_dump_test_data_to_file;
             }
         }
     }
@@ -1100,7 +984,7 @@ int cts_test_short(struct cts_device *cts_dev,
     ret = set_short_test_type(cts_dev, CTS_SHORT_TEST_BETWEEN_ROWS);
     if (ret) {
         cts_err("Set short test type to BETWEEN_ROWS failed %d", ret);
-        goto recovery_display_state;
+        goto stop_dump_test_data_to_file;
     }
 
     loopcnt = cts_dev->hwdata->num_row;
@@ -1108,13 +992,13 @@ int cts_test_short(struct cts_device *cts_dev,
         ret = wait_test_complete(cts_dev, 0);
         if (ret) {
             cts_err("Wait test complete failed %d", ret);
-            goto recovery_display_state;
+            goto stop_dump_test_data_to_file;
         }
 
         ret = get_test_result(cts_dev, test_result);
         if (ret) {
             cts_err("Read test result failed %d", ret);
-            goto recovery_display_state;
+            goto stop_dump_test_data_to_file;
         }
 
         if (dump_test_data_to_user) {
@@ -1133,7 +1017,7 @@ int cts_test_short(struct cts_device *cts_dev,
             if (ret) {
                 cts_err("Short between columns test failed %d", ret);
                 if (stop_if_failed) {
-                    goto recovery_display_state;
+                    goto stop_dump_test_data_to_file;
                 }
             }
         }
@@ -1144,14 +1028,6 @@ int cts_test_short(struct cts_device *cts_dev,
 
         loopcnt += loopcnt % 2;
         loopcnt = loopcnt >> 1;
-    }
-
-recovery_display_state:
-    if (recovery_display_state) {
-        int r = set_display_state(cts_dev, true);
-        if (r) {
-            cts_err("Set display state to ACTIVE failed %d", r);
-        }
     }
 
 stop_dump_test_data_to_file:
@@ -1205,8 +1081,6 @@ int cts_test_open(struct cts_device *cts_dev,
     int  tsdata_frame_size;
     int  ret;
     u16 *test_result = NULL;
-    bool recovery_display_state = false;
-    u8   need_display_on;
     ktime_t start_time, end_time, delta_time;
 
     if (cts_dev == NULL || param == NULL) {
@@ -1264,51 +1138,35 @@ int cts_test_open(struct cts_device *cts_dev,
         goto unlock_device;
     }
 
-    ret = cts_fw_reg_readb(cts_dev,
-        CTS_DEVICE_FW_REG_TEST_WITH_DISPLAY_ON, &need_display_on);
-    if (ret) {
-        cts_err("Read need display on register failed %d", ret);
-        goto post_test;
-    }
-
-    if (need_display_on == 0) {
-        ret = set_display_state(cts_dev, false);
-        if (ret) {
-            cts_err("Set display state to SLEEP failed %d", ret);
-            goto post_test;
-        }
-        recovery_display_state = true;
-    }
-
     ret = cts_send_command(cts_dev, CTS_CMD_RECOVERY_TX_VOL);
     if (ret) {
         cts_err("Recovery tx voltage failed %d", ret);
-        goto recovery_display_state;
+        goto post_test;
     }
 
     ret = set_fw_test_type(cts_dev, CTS_TEST_OPEN);
     if (ret) {
         cts_err("Set test type to OPEN_TEST failed %d", ret);
-        goto recovery_display_state;
+        goto post_test;
     }
 
     ret = set_fw_work_mode(cts_dev, CTS_FIRMWARE_WORK_MODE_TEST);
     if (ret) {
         cts_err("Set firmware work mode to WORK_MODE_TEST failed %d",
             ret);
-        goto recovery_display_state;
+        goto post_test;
     }
 
     ret = wait_test_complete(cts_dev, 2);
     if (ret) {
         cts_err("Wait test complete failed %d", ret);
-        goto recovery_display_state;
+        goto post_test;
     }
 
     ret = get_test_result(cts_dev, test_result);
     if (ret) {
         cts_err("Read test result failed %d", ret);
-        goto recovery_display_state;
+        goto post_test;
     }
 
     if (dump_test_data_to_user) {
@@ -1336,14 +1194,6 @@ int cts_test_open(struct cts_device *cts_dev,
         ret = validate_tsdata(cts_dev, "Open-circuit",
             test_result, param->invalid_nodes, param->num_invalid_node,
             validate_data_per_node, param->min, param->max);
-    }
-
-recovery_display_state:
-    if (recovery_display_state) {
-        int r = set_display_state(cts_dev, true);
-        if (r) {
-            cts_err("Set display state to ACTIVE failed %d", r);
-        }
     }
 
 post_test:
@@ -1578,7 +1428,7 @@ show_test_result:
     return ret;
 }
 
-static void cts_dump_comp_cap(struct cts_device *cts_dev, u8 *cap, bool to_console)
+void cts_dump_comp_cap(struct cts_device *cts_dev, u8 *cap, bool to_console)
 {
 #define SPLIT_LINE_STR \
             "-----------------------------------------------------------------------------"
@@ -2225,12 +2075,16 @@ unlock_device:
         for (i = 0; i < num_nodes; i++) {
             noise[i] = max_rawdata[i] - min_rawdata[i];
         }
-
+        /* hs04 code for DEAL6398A-441 by tangsumian at 20220804 start */
+        if (dump_test_data_to_user) {
+            memcpy(param->test_data_buf + frame * tsdata_frame_size,
+                noise, tsdata_frame_size);
+        }
         if (dump_test_data_to_console || dump_test_data_to_file) {
             cts_dump_tsdata(cts_dev, "Noise", noise,
                 dump_test_data_to_console);
         }
-
+        /* hs04 code for DEAL6398A-441 by tangsumian at 20220804 end */
         ret = validate_tsdata(cts_dev, "Noise test",
             noise, param->invalid_nodes, param->num_invalid_node,
             validate_data_per_node, param->min, param->max);

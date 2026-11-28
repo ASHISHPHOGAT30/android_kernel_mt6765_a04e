@@ -10,10 +10,8 @@ struct cts_firmware {
 
     u8 *data;
     size_t size;
-	const struct firmware *fw;
+    const struct firmware *fw;
 };
-
-#define FILE_NAME_LENGTH	25
 
 #define FIRMWARE_VERSION_OFFSET     0x100
 #define FIRMWARE_VERSION(firmware)  \

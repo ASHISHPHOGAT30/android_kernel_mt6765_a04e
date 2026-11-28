@@ -5,7 +5,7 @@
 #include <asm/byteorder.h>
 #include <linux/bitops.h>
 #include <linux/ctype.h>
-#include <asm/unaligned.h>
+#include <linux/unaligned.h>
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
@@ -36,18 +36,24 @@
 #include <linux/firmware.h>
 #include <linux/kthread.h>
 #include <linux/sched.h>
+#include <linux/sched/types.h>
 #include <linux/wait.h>
 #include <linux/syscalls.h>
+#include <linux/touchscreen_info.h>
 
 #ifdef CONFIG_OF
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/of_irq.h>
 #endif /* CONFIG_OF */
-
+/*hs04 code for DEAL6398A-1067 by tangsumian at 20220820 start*/
+#include <linux/init.h>
+/*hs04 code for DEAL6398A-1067 by tangsumian at 20220820 end*/
 #include <linux/spi/spi.h>
 #include <linux/spi/spidev.h>
-
+/*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 start*/
+#include <linux/power_supply.h>
+/*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 end*/
 #ifdef CONFIG_CTS_TEST_FOR_HQ
 #include <linux/platform_device.h>
 #endif
@@ -64,7 +70,9 @@
 #endif /* CONFIG_MTK_BOOT */
 
 #include "tpd.h"
+#include "tpd_debug.h"
 #include "upmu_common.h"
+extern int tp_get_boot_mode(void);
 
 extern bool cts_show_debug_log;
 extern struct chipone_ts_data *chipone_ts_data;
@@ -80,16 +88,22 @@ enum cts_driver_log_level {
     CTS_DRIVER_LOG_DEBUG,
 };
 
+extern enum tp_module_used tp_is_used;
+
 extern int cts_start_driver_log_redirect(const char *filepath, bool append_to_file,
         char *log_buffer, int log_buf_size, int log_level);
 extern void cts_stop_driver_log_redirect(void);
 extern int cts_get_driver_log_redirect_size(void);
 extern void cts_log(int level, const char *fmt, ...);
 
-#define cts_err(fmt, ...)
-#define cts_warn(fmt, ...)
-#define cts_info(fmt, ...)
-#define cts_dbg(fmt, ...)
+#define cts_err(fmt, ...)   \
+    cts_log(CTS_DRIVER_LOG_ERROR, "<E>CTS-" LOG_TAG " " fmt"\n", ##__VA_ARGS__)
+#define cts_warn(fmt, ...)  \
+    cts_log(CTS_DRIVER_LOG_WARN,  "<W>CTS-" LOG_TAG " " fmt"\n", ##__VA_ARGS__)
+#define cts_info(fmt, ...)  \
+    cts_log(CTS_DRIVER_LOG_INFO,  "<I>CTS-" LOG_TAG " " fmt"\n", ##__VA_ARGS__)
+#define cts_dbg(fmt, ...)   \
+    cts_log(CTS_DRIVER_LOG_DEBUG, "<D>CTS-" LOG_TAG " " fmt"\n", ##__VA_ARGS__)
 
 struct cts_device;
 struct cts_device_touch_msg;

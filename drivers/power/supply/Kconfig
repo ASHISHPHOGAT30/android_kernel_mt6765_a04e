@@ -1233,6 +1233,22 @@ config FUEL_GAUGE_MM8013
 	  the state of charge, temperature, cycle count, actual and design
 	  capacity, etc.
 
+config CHARGER_SGM41542
+	tristate "SGMICRO SGM41542 battery charger driver"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Say Y or M here to enable support for the SGMICRO SGM41542 switching
+	  battery charger with USB OTG VBUS boost regulator.
+
+config CHARGER_SGM41513
+	tristate "SGMICRO SGM41513 / UPM6910 battery charger driver"
+	depends on I2C && OF
+	select REGMAP_I2C
+	help
+	  Say Y or M here to enable support for SGM41513 and UPM6910 I2C
+	  switching battery chargers with OTG boost regulator.
+
 config MACSMC_POWER
 	tristate "Apple SMC Battery and Power Driver"
 	depends on MFD_MACSMC
