@@ -16,8 +16,8 @@ static inline int of_get_named_gpio_flags(const struct device_node *np,
 	struct gpio_desc *desc;
 	int gpio;
 
-	desc = fwnode_gpiod_get_index(of_fwnode_handle(np), propname, index,
-				      GPIOD_ASIS, "of_gpio");
+	desc = fwnode_gpiod_get_index(of_fwnode_handle((struct device_node *)np),
+				      propname, index, GPIOD_ASIS, "of_gpio");
 	if (IS_ERR(desc))
 		return PTR_ERR(desc);
 

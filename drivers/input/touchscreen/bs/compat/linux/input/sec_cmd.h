@@ -126,4 +126,7 @@ int sec_cmd_virtual_tsp_write_sysfs(struct sec_cmd_data *sec, const char *path, 
 int sec_cmd_virtual_tsp_write_cmd(struct sec_cmd_data *sec, bool main, bool sub);
 void sec_cmd_virtual_tsp_write_cmd_factory_all(struct sec_cmd_data *sec, bool main, bool sub);
 #endif
+#ifndef INPUT_FEATURE_ENABLE_SETTINGS_AOT
+#define INPUT_FEATURE_ENABLE_SETTINGS_AOT	(1 << 1)
+#endif
 #endif /* _SEC_CMD_H_ */
