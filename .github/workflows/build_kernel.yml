@@ -1,0 +1,59 @@
+name: Build A04e Linux 7.3.6 Kernel
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout kernel tree
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio dwarves flex git kmod \
+            libelf-dev libncurses-dev libssl-dev lld llvm clang \
+            lz4 python3 rsync xz-utils zstd
+
+      - name: Configure a04e_mainline_defconfig
+        run: |
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 O=out a04e_mainline_defconfig
+
+      - name: Build Image.gz, DTBs, and modules
+        run: |
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 O=out -j$(nproc) \
+            Image.gz mediatek/mt6765-samsung-a04e.dtb modules
+
+      - name: Stage and verify kernel artifacts
+        run: |
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 O=out \
+            INSTALL_MOD_PATH=$(pwd)/out/modules_stage \
+            INSTALL_MOD_STRIP=1 \
+            modules_install
+          test -s out/arch/arm64/boot/Image.gz
+          test -s out/arch/arm64/boot/dts/mediatek/mt6765-samsung-a04e.dtb
+          mkdir -p dist/modules
+          cp out/arch/arm64/boot/Image.gz dist/
+          cp out/arch/arm64/boot/dts/mediatek/mt6765-samsung-a04e.dtb dist/
+          find out/modules_stage/lib/modules -name '*.ko' -exec cp {} dist/modules/ \;
+          cp out/.config dist/config-a04e-7.3.6
+          ls -lh dist/
+          ls -lh dist/modules/
+          echo "Total built .ko modules: $(ls -1 dist/modules/*.ko 2>/dev/null | wc -l)"
+
+      - name: Upload A04e 7.3.6 kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: a04e-kernel-7.3.6
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
