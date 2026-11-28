@@ -3403,9 +3403,8 @@ EXPORT_SYMBOL(gcore_create_attribute);
 static int fwu_event_handler(void *p)
 {
     struct gcore_dev *gdev = (struct gcore_dev *)p;
-    struct sched_param param = {.sched_priority = 4 };
 
-    sched_setscheduler(current, SCHED_RR, &param);
+    sched_set_fifo(current);
     do {
         set_current_state(TASK_INTERRUPTIBLE);
 

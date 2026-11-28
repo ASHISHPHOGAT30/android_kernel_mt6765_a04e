@@ -5,6 +5,7 @@
  */
 
 #include "tpd.h"
+#include <linux/of.h>
 #include <linux/slab.h>
 #include <linux/device.h>
 #include <linux/miscdevice.h>
@@ -193,7 +194,7 @@ void tpd_gpio_output(int pin, int level)
 	}
 	mutex_unlock(&tpd_set_gpio_mutex);
 }
-int tpd_get_gpio_info(struct platform_device *pdev)
+static int tpd_get_gpio_info(struct platform_device *pdev)
 {
 	int ret;
 
@@ -312,12 +313,8 @@ static long tpd_unlocked_ioctl(struct file *file,
 
 	long err = 0;
 
-	if (_IOC_DIR(cmd) & _IOC_READ)
-		err = !access_ok(VERIFY_WRITE,
-			(void __user *)arg, _IOC_SIZE(cmd));
-	else if (_IOC_DIR(cmd) & _IOC_WRITE)
-		err = !access_ok(VERIFY_READ,
-			(void __user *)arg, _IOC_SIZE(cmd));
+	if (_IOC_DIR(cmd) & (_IOC_READ | _IOC_WRITE))
+		err = !access_ok((void __user *)arg, _IOC_SIZE(cmd));
 	if (err) {
 		pr_info("tpd: access error: %08X, (%2d, %2d)\n",
 			cmd, _IOC_DIR(cmd), _IOC_SIZE(cmd));

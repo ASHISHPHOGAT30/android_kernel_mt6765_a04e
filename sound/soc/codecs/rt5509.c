@@ -192,7 +192,7 @@ static int rt5509_set_bias_level(struct snd_soc_component *component,
 				 enum snd_soc_bias_level level)
 {
 	struct rt5509_priv *rt = snd_soc_component_get_drvdata(component);
-	struct snd_soc_dapm_context *dapm = snd_soc_component_get_dapm(component);
+	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(component);
 	enum snd_soc_bias_level cur = snd_soc_dapm_get_bias_level(dapm);
 	int ret = 0;
 

@@ -39,6 +39,7 @@
 	#include <linux/fb.h>
 #endif
 
+#include <linux/of.h>
 #ifdef CONFIG_OF
 	#include <linux/of_gpio.h>
 #endif

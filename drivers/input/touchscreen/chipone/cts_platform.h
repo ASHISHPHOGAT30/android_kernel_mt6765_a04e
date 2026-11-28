@@ -68,10 +68,13 @@
 #ifdef CONFIG_MTK_BOOT
 #include "mtk_boot_common.h"
 #endif /* CONFIG_MTK_BOOT */
+#ifndef NORMAL_BOOT
+#define NORMAL_BOOT 0
+#define ALARM_BOOT  7
+#endif
 
 #include "tpd.h"
 #include "tpd_debug.h"
-#include "upmu_common.h"
 extern int tp_get_boot_mode(void);
 
 extern bool cts_show_debug_log;

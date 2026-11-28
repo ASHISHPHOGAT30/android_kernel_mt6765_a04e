@@ -634,11 +634,10 @@ static void cts_plat_touch_dev_irq_work(struct work_struct *work)
 static int cts_plat_irq_thread_fn(void *arg)
 {
     struct cts_platform_data *pdata = (struct cts_platform_data *)arg;
-    struct sched_param sched_param = { .sched_priority = 4 };
 
     cts_info("IRQ thread start ...");
 
-    sched_setscheduler(current, SCHED_RR, &sched_param);
+    sched_set_fifo(current);
     do {
         set_current_state(TASK_INTERRUPTIBLE);
         wait_event_interruptible(pdata->irq_waitq_head,
