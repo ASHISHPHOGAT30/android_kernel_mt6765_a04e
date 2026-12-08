@@ -1,5 +1,6 @@
 #include "jadard_common.h"
 #include "jadard_module.h"
+#include <linux/power_supply.h>
 
 struct jadard_module_fp g_module_fp;
 struct jadard_ts_data *pjadard_ts_data = NULL;
@@ -655,6 +656,33 @@ static int jadard_ts_operation(struct jadard_ts_data *ts, int irq_event, int ts_
 }
 
 #if defined(JD_USB_DETECT_GLOBAL)
+static bool mtk_touch_get_usb_status(void)
+{
+	static const char *const psy_names[] = {
+		"sgm41513-charger",
+		"usb",
+		"charger",
+	};
+	union power_supply_propval prop = { .intval = 0 };
+	struct power_supply *psy;
+	bool online = false;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(psy_names); i++) {
+		psy = power_supply_get_by_name(psy_names[i]);
+		if (!psy)
+			continue;
+		if (!power_supply_get_property(psy, POWER_SUPPLY_PROP_ONLINE, &prop)) {
+			online = prop.intval > 0;
+			power_supply_put(psy);
+			break;
+		}
+		power_supply_put(psy);
+	}
+
+	return online;
+}
+
 void jadard_cable_detect(bool renew)
 {
 	struct jadard_ts_data *ts = pjadard_ts_data;

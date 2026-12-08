@@ -25,7 +25,7 @@ struct gcore_dev *gdev_fwu;
 struct task_struct *fwu_thread;
 u8 g_ret_update;
 /* hs03s_NM code added for DEVAL5626-839 by fengzhigang at 20220523 start */
-extern int gcore_tp_esd_fail;
+int gcore_tp_esd_fail;
 /* hs03s_NM code added for DEVAL5626-839 by fengzhigang at 20220523 end */
 
 DECLARE_COMPLETION(gc_fw_update_complete);
