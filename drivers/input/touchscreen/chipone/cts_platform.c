@@ -321,7 +321,6 @@ int cts_spi_send_recv(struct cts_platform_data *pdata, size_t len , u8 *tx_buffe
     struct spi_message msg;
     struct spi_transfer cmd = {
         .cs_change = 0,
-        .delay_usecs = 0,
         .speed_hz = pdata->spi_speed * 1000,
         .tx_buf = tx_buffer,
         .rx_buf = rx_buffer,
@@ -743,7 +742,10 @@ int cts_init_platform_data(struct cts_platform_data *pdata,
         return -ENODATA;
     }
     if (of_property_read_u32_array(node, "debounce", ints, ARRAY_SIZE(ints)) == 0) {
-        gpio_set_debounce(ints[0], ints[1]);
+        struct gpio_desc *desc = gpio_to_desc(ints[0]);
+
+        if (desc)
+            gpiod_set_debounce(desc, ints[1]);
     } else {
         cts_info("Debounce time not found");
     }

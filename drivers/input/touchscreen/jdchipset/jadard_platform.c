@@ -320,8 +320,11 @@ int jadard_ts_register_interrupt(void)
 
 	if (node) {
 		if (of_property_read_u32_array(node, "debounce", ints, ARRAY_SIZE(ints)) == 0) {
+			struct gpio_desc *desc = gpio_to_desc(ints[0]);
+
 			JD_I("%s: Now it has set debounce\n", __func__);
-			gpio_set_debounce(ints[0], ints[1]);
+			if (desc)
+				gpiod_set_debounce(desc, ints[1]);
 			JD_I("%s: Now debounce are ints[0] = %d, ints[1] = %d\n", __func__, ints[0], ints[1]);
 		} else {
 			JD_I("%s: DOES NOT set debounce!\n", __func__);
@@ -440,7 +443,7 @@ int jadard_chip_common_probe(struct spi_device *spi)
         return -ENOMEM;
     }
 
-	if (spi->master->flags & SPI_MASTER_HALF_DUPLEX) {
+	if (spi->controller->flags & SPI_CONTROLLER_HALF_DUPLEX) {
 		dev_err(&spi->dev,
 				"%s: Full duplex not supported by host\n", __func__);
 		return -EIO;

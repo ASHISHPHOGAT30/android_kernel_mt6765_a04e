@@ -99,6 +99,7 @@ struct tpd_device {
 	struct timer_list timer;
 	struct tasklet_struct tasklet;
 	int btn_state;
+	int tp_is_enabled;
 };
 struct tpd_key_dim_local {
 	int key_x;
@@ -177,6 +178,8 @@ int LCD_LayerEnable(int id, BOOL enable);
 #ifdef TPD_HAVE_CALIBRATION
 #include "tpd_calibrate.h"
 #endif
+
+#define TPD_EM_PRINT(x1, y1, x2, y2, id, down) do {} while (0)
 
 #include "tpd_default.h"
 

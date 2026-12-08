@@ -564,6 +564,7 @@ static int tpd_probe(struct platform_device *pdev)
 	if (tpd == NULL)
 		return -ENOMEM;
 	memset(tpd, 0, sizeof(struct tpd_device));
+	tpd->tp_is_enabled = 1;
 
 	/* allocate input device */
 	tpd->dev = input_allocate_device();
