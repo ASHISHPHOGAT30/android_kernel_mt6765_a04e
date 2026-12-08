@@ -13,6 +13,14 @@ extern int cts_stop_charger_detect(struct chipone_ts_data *cts_data);
 extern int cts_is_charger_attached(struct chipone_ts_data *cts_data,
     bool *attached);
 #else /* CONFIG_CTS_CHARGER_DETECT */
+static inline int cts_init_charger_detect(struct chipone_ts_data *cts_data)
+{
+    return -ENOTSUPP;
+}
+static inline int cts_deinit_charger_detect(struct chipone_ts_data *cts_data)
+{
+    return -ENOTSUPP;
+}
 static inline int cts_charger_detect_init(struct chipone_ts_data *cts_data)
 {
     return -ENOTSUPP;

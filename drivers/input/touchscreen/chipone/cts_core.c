@@ -1436,12 +1436,14 @@ static int cts_earphone_notifier_callback(struct notifier_block *nb, unsigned lo
 */
 void cts_earphone_init(void)
 {
+#ifdef CONFIG_CTS_EARJACK_DETECT
     int ret = 0;
     chipone_ts_data->earphone_notif.notifier_call = cts_earphone_notifier_callback;
     ret = headset_notifier_register(&chipone_ts_data->earphone_notif);
     if (ret) {
         cts_err("Unable to register earphone_notifier: %d",ret);
     }
+#endif
 }
 /*hs04 code for DEAL6398A-1091 by tangsumian1 at 20220827 end*/
 int cts_get_panel_param(const struct cts_device *cts_dev,

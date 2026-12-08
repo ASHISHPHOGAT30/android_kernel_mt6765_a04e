@@ -12,7 +12,9 @@
 #include <linux/notifier.h>
 #define EARPHONE_PLUGOUT_STATE      0
 #define EARPHONE_PLUGIN_STATE       1
+#ifdef CONFIG_CTS_EARJACK_DETECT
 extern int headset_notifier_register(struct notifier_block *nb);
+#endif
 /*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 end*/
 enum cts_dev_hw_reg {
     CTS_DEV_HW_REG_HARDWARE_ID = 0x30000u,
