@@ -15,6 +15,8 @@
 #ifdef CONFIG_CTS_EARJACK_DETECT
 extern int headset_notifier_register(struct notifier_block *nb);
 #endif
+extern char *mtp_chip_name;
+extern int mtp_fw_ver;
 /*hs04 code for DEAL6398A-1067 by tangsumian1 at 20220827 end*/
 enum cts_dev_hw_reg {
     CTS_DEV_HW_REG_HARDWARE_ID = 0x30000u,

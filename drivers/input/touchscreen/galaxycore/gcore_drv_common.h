@@ -453,6 +453,8 @@ extern int gcore_fw_event_notify(enum fw_event_type event);
 extern int gcore_read_fw_version(u8 *version, int length);
 extern void gcore_enable_gesture_wakeup(void);
 extern int gcore_sec_fn_init(struct gcore_dev *ts);
+extern char *mtp_chip_name;
+extern int mtp_fw_ver;
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 20220420 end*/
 
 #ifdef CONFIG_TOUCH_DRIVER_RUN_ON_SPRD_PLATFORM

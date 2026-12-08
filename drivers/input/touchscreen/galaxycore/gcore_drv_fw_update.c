@@ -967,9 +967,6 @@ int gcore_dump_fw_to_file(void)
 {
     u8 *fw_buf = NULL;
     int xfer_len = FW_SIZE;
-    struct file *file = NULL;
-    mm_segment_t old_fs;
-    loff_t pos = 0;
 
 #ifdef CONFIG_TOUCH_DRIVER_INTERFACE_SPI
 #ifdef CONFIG_MTK_SPI_MULTUPLE_1024
