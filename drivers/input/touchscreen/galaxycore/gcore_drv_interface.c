@@ -32,12 +32,13 @@ static int gcore_app_open(struct inode *inode, struct file *file);
 static ssize_t gcore_app_read(struct file *file, char __user *buffer, size_t count, loff_t *ppos);
 static long gcore_app_ioctl(struct file *filp, unsigned int cmd, unsigned long arg);
 
-struct file_operations gcore_app_fops = {
-    .open = gcore_app_open,
-    .read = gcore_app_read,
-    .write = NULL,
-    .unlocked_ioctl = gcore_app_ioctl,
-    .compat_ioctl = gcore_app_ioctl,
+const struct proc_ops gcore_app_fops = {
+    .proc_open = gcore_app_open,
+    .proc_read = gcore_app_read,
+    .proc_ioctl = gcore_app_ioctl,
+#ifdef CONFIG_COMPAT
+    .proc_compat_ioctl = gcore_app_ioctl,
+#endif
 };
 
 struct proc_dir_entry *gcore_proc_entry;
@@ -293,8 +294,8 @@ struct proc_dir_entry *gcore_mp_entry;
 
 static ssize_t gcore_selftest_read(struct file *file, char __user *buffer, size_t count, loff_t *ppos);
 
-struct file_operations gcore_selftest_fops = {
-    .read = gcore_selftest_read,
+const struct proc_ops gcore_selftest_fops = {
+    .proc_read = gcore_selftest_read,
 };
 
 ssize_t gcore_selftest_read(struct file *file, char __user *buffer, size_t count, loff_t *ppos)
@@ -610,7 +611,7 @@ int gcore_tool_node_init(void)
         goto cdev_add_fail;
     }
 
-    tool_info.gcore_class = class_create(THIS_MODULE, "gcore");
+    tool_info.gcore_class = class_create("gcore");
     if (IS_ERR(tool_info.gcore_class)) {
         GTP_ERROR("class create fail!");
         goto cls_cre_fail;
@@ -692,7 +693,7 @@ int gcore_sys_node_init(void)
     int ret = 0;
     struct device_attribute *attrs = touchscreen_attributes;
 
-    touchscreen_class = class_create(THIS_MODULE, "touchscreen");
+    touchscreen_class = class_create("touchscreen");
     if (IS_ERR(touchscreen_class)) {
         GTP_ERROR("create touchscreen class failed");
         return -EPERM;

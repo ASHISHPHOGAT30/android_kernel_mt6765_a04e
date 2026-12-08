@@ -24,7 +24,6 @@
 #include <linux/rtc.h>
 #include <linux/timer.h>
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 start*/
-#include <linux/syscalls.h>
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 end*/
 
 
@@ -267,12 +266,8 @@ static u8 *read_line(u8 *buf, int buf_len, struct file *fp)
 {
     int ret;
     int i = 0;
-    mm_segment_t fs;
 
-    fs = get_fs();
-    set_fs(KERNEL_DS);
-    ret = vfs_read(fp, buf, buf_len, &(fp->f_pos));
-    set_fs(fs);
+    ret = kernel_read(fp, buf, buf_len, &(fp->f_pos));
 
     if (ret <= 0)
         return NULL;
@@ -292,16 +287,8 @@ static u8 *read_line(u8 *buf, int buf_len, struct file *fp)
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 start*/
 static int dev_mkdir(char *name, umode_t mode)
 {
-    int err;
-    mm_segment_t fs;
-
-    GTP_DEBUG("mkdir: %s\n", name);
-    fs = get_fs();
-    set_fs(KERNEL_DS);
-    err = ksys_mkdir(name, mode);
-    set_fs(fs);
-
-    return err;
+    GTP_DEBUG("mkdir skipped in kernel: %s\n", name);
+    return 0;
 }
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 end*/
 
@@ -1668,12 +1655,12 @@ u8 g_filepath[100];
 
 static char *get_date_time_str(void)
 {
-    struct timespec now_time;
+    struct timespec64 now_time;
     struct rtc_time rtc_now_time;
     static char time_data_buf[128] = { 0 };
 
-    getnstimeofday(&now_time);
-    rtc_time_to_tm(now_time.tv_sec, &rtc_now_time);
+    ktime_get_real_ts64(&now_time);
+    rtc_time64_to_tm(now_time.tv_sec, &rtc_now_time);
     snprintf(time_data_buf, sizeof(time_data_buf), "%04d%02d%02d_%02d%02d%02d",
         (rtc_now_time.tm_year + 1900), rtc_now_time.tm_mon + 1,
         rtc_now_time.tm_mday, rtc_now_time.tm_hour, rtc_now_time.tm_min,
@@ -2033,7 +2020,7 @@ int gcore_start_mp_test(void)
 
 static int32_t gcore_mp_test_open(struct inode *inode, struct file *file)
 {
-    struct gcore_mp_data *mp_data = PDE_DATA(inode);
+    struct gcore_mp_data *mp_data = pde_data(inode);
 
     if (mp_data == NULL) {
         GTP_ERROR("Open selftest proc with mp data = NULL");
@@ -2112,12 +2099,11 @@ static int32_t gcore_mp_test_open(struct inode *inode, struct file *file)
     return 0;
 }
 
-struct file_operations gcore_mp_fops = {
-    .owner = THIS_MODULE,
-    .open = gcore_mp_test_open,
-    .read = seq_read,
-    .llseek = seq_lseek,
-    .release = seq_release,
+const struct proc_ops gcore_mp_fops = {
+    .proc_open = gcore_mp_test_open,
+    .proc_read = seq_read,
+    .proc_lseek = seq_lseek,
+    .proc_release = seq_release,
 };
 
 
@@ -2190,12 +2176,11 @@ static int32_t gcore_rawdata_open(struct inode *inode, struct file *file)
 struct proc_dir_entry *rawdata_proc_entry;
 #define RAWDATA_PROC_FILENAME "gcore_rawdata"
 
-struct file_operations gcore_rawdata_fops = {
-    .owner = THIS_MODULE,
-    .open = gcore_rawdata_open,
-    .read = seq_read,
-    .llseek = seq_lseek,
-    .release = seq_release,
+const struct proc_ops gcore_rawdata_fops = {
+    .proc_open = gcore_rawdata_open,
+    .proc_read = seq_read,
+    .proc_lseek = seq_lseek,
+    .proc_release = seq_release,
 };
 
 int gcore_rawdata_node_init(void)

@@ -425,12 +425,7 @@ int jadard_fb_notifier_callback(struct notifier_block *self,
 }
 #endif
 
-/*hs03s code for SR-AL5625-01-305 by yuanliding at 20210528 start*/
-/* Change CS_TIME for JD9365T. Unit is 1/109.2 us.*/
-static struct mtk_chip_config mtk_chip_info_jd9365t = {
-	.cs_setuptime = 112, //1025ns
-};
-/*hs03s code for SR-AL5625-01-305 by yuanliding at 20210528 end*/
+/* CS setup time (~1025ns) is configured via spi->cs_setup for mainline spi-mt65xx. */
 
 int jadard_chip_common_probe(struct spi_device *spi)
 {
@@ -458,7 +453,9 @@ int jadard_chip_common_probe(struct spi_device *spi)
 	pjadard_ts_data = ts;
 	spi->bits_per_word = 8;
 	spi->mode = SPI_MODE_0;
-	spi->controller_data = (void*)&mtk_chip_info_jd9365t;
+	spi->cs_setup.unit = SPI_DELAY_UNIT_NSECS;
+	spi->cs_setup.value = 1025;
+	spi_setup(spi);
 
 	ts->spi = spi;
 	mutex_init(&(ts->spi_lock));
