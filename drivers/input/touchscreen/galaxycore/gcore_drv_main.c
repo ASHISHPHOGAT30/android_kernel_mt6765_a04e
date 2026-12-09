@@ -344,7 +344,7 @@ void gcore_free_gpio(struct gcore_dev *gdev)
 
 #endif
 
-#ifdef CONFIG_DRM
+#ifdef CONFIG_GCORE_DRM_PANEL
 int gcore_ts_check_dt(struct device_node *np)
 {
     int i;

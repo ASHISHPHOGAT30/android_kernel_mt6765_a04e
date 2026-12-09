@@ -23,6 +23,7 @@
 #include <linux/time.h>
 #include <linux/rtc.h>
 #include <linux/timer.h>
+#include <linux/kthread.h>
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 start*/
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 2022/5/1 end*/
 

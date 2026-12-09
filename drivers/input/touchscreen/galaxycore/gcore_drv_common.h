@@ -37,6 +37,7 @@
 #include <uapi/linux/sched/types.h>
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 20220422 start*/
 #include <linux/power_supply.h>
+#include <linux/input/sec_cmd.h>
 /*hs03s_NM code for SR-AL5625-01-640 by yuli at 20220422 end*/
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)) \
     || (LINUX_VERSION_CODE > KERNEL_VERSION(4, 10, 0))
