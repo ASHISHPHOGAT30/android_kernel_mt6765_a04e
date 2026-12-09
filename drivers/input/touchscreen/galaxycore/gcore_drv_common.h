@@ -172,6 +172,8 @@
         if (1)                        \
             pr_err("<GTP-DBG>[%s:%d]"fmt"\n", __func__, __LINE__, ##arg);\
     } while (0)
+#define GTP_INFO(fmt, arg...)           pr_info("<GTP-INF>[%s:%d] " fmt "\n", \
+                                                    __func__, __LINE__, ##arg)
 #define GTP_REPORT(fmt, arg...)                \
     do {                                    \
         if (CONFIG_ENABLE_REPORT_LOG)                        \
