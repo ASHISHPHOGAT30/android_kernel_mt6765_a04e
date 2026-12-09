@@ -1568,8 +1568,9 @@ static int mt6357_gauge_probe(struct platform_device *pdev)
 #if IS_ENABLED(CONFIG_BATTERY_MT6357_R1_SOC)
 	if (gauge->soc.enabled)
 		gauge->desc = &mt6357_gauge_soc_desc;
+	else
 #endif
-	if (!gauge->soc.enabled && device_property_present(dev, "monitored-battery"))
+	if (device_property_present(dev, "monitored-battery"))
 		gauge->desc = &mt6357_gauge_ocv_desc;
 	platform_set_drvdata(pdev, gauge);
 	config.drv_data = gauge;
