@@ -1305,34 +1305,34 @@ int dump_mp_data_to_csv_file(const char *filepath, int flags,
     switch (types) {
         case RAW_DATA:
             GTP_DEBUG("dump Raw data to csv file");
-            strncpy(topic, "Rawdata:, ", sizeof(topic));
+            strscpy(topic, "Rawdata:, ", sizeof(topic));
             break;
 
         case RAWDATA_DECH:
-            strncpy(topic, "rawdata_per_h:, ", sizeof(topic));
+            strscpy(topic, "rawdata_per_h:, ", sizeof(topic));
             break;
 
         case RAWDATA_DECL:
-            strncpy(topic, "rawdata_per_l:, ", sizeof(topic));
+            strscpy(topic, "rawdata_per_l:, ", sizeof(topic));
             break;
 
         case NOISE_DATA:
             GTP_DEBUG("dump Noise data to csv file");
-            strncpy(topic, "Noise:, ", sizeof(topic));
+            strscpy(topic, "Noise:, ", sizeof(topic));
             break;
 
         case OPEN_DATA:
             GTP_DEBUG("dump Open data to csv file");
-            strncpy(topic, "Open:, ", sizeof(topic));
+            strscpy(topic, "Open:, ", sizeof(topic));
             break;
 
         case SHORT_DATA:
             GTP_DEBUG("dump Short data to csv file");
-            strncpy(topic, "Short:, ", sizeof(topic));
+            strscpy(topic, "Short:, ", sizeof(topic));
             break;
 
         default:
-            strncpy(topic, "Rawdata:, ", sizeof(topic));
+            strscpy(topic, "Rawdata:, ", sizeof(topic));
             break;
     }
 
