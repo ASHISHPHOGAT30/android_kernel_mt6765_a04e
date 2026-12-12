@@ -25,6 +25,9 @@ enum {
 	MT6765_DAI_ADDA = MT6765_MEMIF_NUM,
 	MT6765_DAI_I2S_0,
 	MT6765_DAI_I2S_3,
+	MT6765_DAI_PCM_1,
+	MT6765_DAI_PCM_2,
+	MT6765_DAI_HOSTLESS_SPEECH,
 	MT6765_DAI_NUM,
 };
 
@@ -48,6 +51,8 @@ unsigned int mt6765_general_rate_transform(struct device *dev,
 
 int mt6765_dai_adda_register(struct mtk_base_afe *afe);
 int mt6765_dai_i2s_register(struct mtk_base_afe *afe);
+int mt6765_dai_pcm_register(struct mtk_base_afe *afe);
+int mt6765_dai_hostless_register(struct mtk_base_afe *afe);
 
 int mt6765_init_clock(struct mtk_base_afe *afe);
 int mt6765_afe_enable_clock(struct mtk_base_afe *afe);

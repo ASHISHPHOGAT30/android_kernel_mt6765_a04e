@@ -1,4 +1,4 @@
-name: Build A04e Linux 7.3.6 Kernel
+name: Build A04e Linux 7.3.8 Kernel
 
 on:
   push:
@@ -45,15 +45,15 @@ jobs:
           cp out/arch/arm64/boot/Image.gz dist/
           cp out/arch/arm64/boot/dts/mediatek/mt6765-samsung-a04e.dtb dist/
           find out/modules_stage/lib/modules -name '*.ko' -exec cp {} dist/modules/ \;
-          cp out/.config dist/config-a04e-7.3.6
+          cp out/.config dist/config-a04e-7.3.8
           ls -lh dist/
           ls -lh dist/modules/
           echo "Total built .ko modules: $(ls -1 dist/modules/*.ko 2>/dev/null | wc -l)"
 
-      - name: Upload A04e 7.3.6 kernel artifacts
+      - name: Upload A04e 7.3.8 kernel artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: a04e-kernel-7.3.6
+          name: a04e-kernel-7.3.8
           path: dist/
           if-no-files-found: error
           retention-days: 30
