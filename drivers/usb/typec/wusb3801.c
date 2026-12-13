@@ -9,6 +9,7 @@
 #include <linux/module.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
+#include <linux/usb/role.h>
 #include <linux/usb/typec.h>
 
 #define WUSB3801_REG_DEVICE_ID		0x01
@@ -90,6 +91,7 @@ struct wusb3801 {
 	struct typec_port	*port;
 	struct regmap		*regmap;
 	struct regulator	*vbus_supply;
+	struct usb_role_switch	*role_sw;
 	unsigned int		partner_type;
 	enum typec_port_type	port_type;
 	enum typec_pwr_opmode	pwr_opmode;
@@ -204,8 +206,24 @@ static int wusb3801_port_type_set(struct typec_port *port,
 	return 0;
 }
 
+static int wusb3801_dr_set(struct typec_port *port, enum typec_data_role data)
+{
+	struct wusb3801 *wusb3801 = typec_get_drvdata(port);
+	enum usb_role usb_role = data == TYPEC_HOST ? USB_ROLE_HOST : USB_ROLE_DEVICE;
+	int ret = 0;
+
+	if (wusb3801->role_sw) {
+		ret = usb_role_switch_set_role(wusb3801->role_sw, usb_role);
+		if (ret)
+			return ret;
+	}
+	typec_set_data_role(port, data);
+	return 0;
+}
+
 static const struct typec_operations wusb3801_typec_ops = {
 	.try_role	= wusb3801_try_role,
+	.dr_set		= wusb3801_dr_set,
 	.port_type_set	= wusb3801_port_type_set,
 };
 
@@ -285,6 +303,19 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 		typec_set_data_role(port, data_role);
 		typec_set_pwr_role(port, pwr_role);
 		typec_set_vconn_role(port, pwr_role);
+
+		if (wusb3801->role_sw) {
+			enum usb_role usb_role;
+
+			if (partner_type == WUSB3801_STAT_PARTNER_SNK)
+				usb_role = USB_ROLE_HOST;
+			else if (partner_type == WUSB3801_STAT_PARTNER_SRC)
+				usb_role = USB_ROLE_DEVICE;
+			else
+				usb_role = USB_ROLE_NONE;
+
+			usb_role_switch_set_role(wusb3801->role_sw, usb_role);
+		}
 	}
 
 	typec_set_pwr_opmode(wusb3801->port,
@@ -347,6 +378,12 @@ static int wusb3801_probe(struct i2c_client *client)
 	if (!connector)
 		return -ENODEV;
 
+	wusb3801->role_sw = fwnode_usb_role_switch_get(connector);
+	if (IS_ERR(wusb3801->role_sw)) {
+		ret = PTR_ERR(wusb3801->role_sw);
+		goto err_put_connector;
+	}
+
 	ret = typec_get_fw_cap(&wusb3801->cap, connector);
 	if (ret)
 		goto err_put_connector;
@@ -394,6 +431,8 @@ static int wusb3801_probe(struct i2c_client *client)
 err_unregister_port:
 	typec_unregister_port(wusb3801->port);
 err_put_connector:
+	if (!IS_ERR_OR_NULL(wusb3801->role_sw))
+		usb_role_switch_put(wusb3801->role_sw);
 	fwnode_handle_put(connector);
 
 	return ret;
@@ -408,6 +447,7 @@ static void wusb3801_remove(struct i2c_client *client)
 	if (wusb3801->partner)
 		typec_unregister_partner(wusb3801->partner);
 	typec_unregister_port(wusb3801->port);
+	usb_role_switch_put(wusb3801->role_sw);
 
 	if (wusb3801->vbus_on)
 		regulator_disable(wusb3801->vbus_supply);

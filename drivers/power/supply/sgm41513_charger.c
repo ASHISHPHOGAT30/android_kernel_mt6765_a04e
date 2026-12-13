@@ -14,6 +14,8 @@
 #include <linux/power_supply.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
+#include <linux/regulator/driver.h>
+#include <linux/regulator/machine.h>
 #include <linux/workqueue.h>
 
 #define SGM_REG_00		0x00
@@ -61,6 +63,7 @@ struct sgm41513_chip {
 	struct device *dev;
 	struct regmap *regmap;
 	struct power_supply *psy;
+	struct regulator_dev *otg_rdev;
 	const struct sgm41513_drvdata *drv;
 	struct mutex lock;
 	struct delayed_work poll_work;
@@ -286,6 +289,58 @@ static void sgm41513_cancel_poll(void *data)
 	cancel_delayed_work_sync(&chip->poll_work);
 }
 
+static int sgm41513_otg_vbus_enable(struct regulator_dev *rdev)
+{
+	struct sgm41513_chip *chip = rdev_get_drvdata(rdev);
+	int ret;
+
+	mutex_lock(&chip->lock);
+	ret = regmap_update_bits(chip->regmap, SGM_REG_01,
+				 SGM_OTG_EN | SGM_CHG_EN, SGM_OTG_EN);
+	mutex_unlock(&chip->lock);
+	return ret;
+}
+
+static int sgm41513_otg_vbus_disable(struct regulator_dev *rdev)
+{
+	struct sgm41513_chip *chip = rdev_get_drvdata(rdev);
+	int ret;
+
+	mutex_lock(&chip->lock);
+	ret = regmap_update_bits(chip->regmap, SGM_REG_01,
+				 SGM_OTG_EN | SGM_CHG_EN, SGM_CHG_EN);
+	mutex_unlock(&chip->lock);
+	return ret;
+}
+
+static int sgm41513_otg_vbus_is_enabled(struct regulator_dev *rdev)
+{
+	struct sgm41513_chip *chip = rdev_get_drvdata(rdev);
+	unsigned int val = 0;
+	int ret;
+
+	ret = regmap_read(chip->regmap, SGM_REG_01, &val);
+	if (ret)
+		return ret;
+	return !!(val & SGM_OTG_EN);
+}
+
+static const struct regulator_ops sgm41513_otg_vbus_ops = {
+	.enable = sgm41513_otg_vbus_enable,
+	.disable = sgm41513_otg_vbus_disable,
+	.is_enabled = sgm41513_otg_vbus_is_enabled,
+};
+
+static const struct regulator_desc sgm41513_otg_vbus_desc = {
+	.name = "sgm41513-otg-vbus",
+	.of_match = "otg-vbus",
+	.type = REGULATOR_VOLTAGE,
+	.owner = THIS_MODULE,
+	.ops = &sgm41513_otg_vbus_ops,
+	.fixed_uV = 5000000,
+	.n_voltages = 1,
+};
+
 static irqreturn_t sgm41513_irq_thread(int irq, void *data)
 {
 	struct sgm41513_chip *chip = data;
@@ -330,6 +385,26 @@ static int sgm41513_probe(struct i2c_client *client)
 	chip->psy = devm_power_supply_register(dev, &sgm41513_psy_desc, &psy_cfg);
 	if (IS_ERR(chip->psy))
 		return PTR_ERR(chip->psy);
+
+	{
+		struct device_node *otg_np = of_get_child_by_name(dev->of_node, "otg-vbus");
+
+		if (otg_np) {
+			struct regulator_config rcfg = {
+				.dev = dev,
+				.driver_data = chip,
+				.regmap = chip->regmap,
+			};
+
+			chip->otg_rdev = devm_regulator_register(dev,
+								 &sgm41513_otg_vbus_desc,
+								 &rcfg);
+			if (IS_ERR(chip->otg_rdev))
+				dev_warn(dev, "Failed to register OTG VBUS regulator: %ld\n",
+					 PTR_ERR(chip->otg_rdev));
+			of_node_put(otg_np);
+		}
+	}
 
 	INIT_DELAYED_WORK(&chip->poll_work, sgm41513_poll_work);
 	ret = devm_add_action_or_reset(dev, sgm41513_cancel_poll, chip);

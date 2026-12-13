@@ -758,6 +758,12 @@
 	sgm41513_chg: charger@1a {
 		compatible = "sgmicro,sgm41513";
 		reg = <0x1a>;
+
+		sgm41513_otg_vbus: otg-vbus {
+			regulator-name = "sgm41513-otg-vbus";
+			regulator-min-microvolt = <5000000>;
+			regulator-max-microvolt = <5000000>;
+		};
 	};
 
 	upm6910_chg: charger@65 {
@@ -815,7 +821,7 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&a04e_typec_irq_pins>;
 		interrupts-extended = <&pio 107 IRQ_TYPE_LEVEL_LOW>;
-		vbus-supply = <&a04e_vbus_dummy>;
+		vbus-supply = <&sgm41513_otg_vbus>;
 
 		connector {
 			compatible = "usb-c-connector";
@@ -824,6 +830,12 @@
 			power-role = "dual";
 			try-power-role = "sink";
 			typec-power-opmode = "default";
+
+			port {
+				a04e_typec_hs: endpoint {
+					remote-endpoint = <&a04e_usb_role>;
+				};
+			};
 		};
 	};
 };
@@ -913,8 +925,16 @@
 &usb2 {
 	assigned-clocks = <&topckgen CLK_TOP_USB_TOP_SEL>;
 	assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL3_D4>;
-	dr_mode = "peripheral";
+	dr_mode = "otg";
+	role-switch-default-mode = "peripheral";
+	usb-role-switch;
 	status = "okay";
+
+	port {
+		a04e_usb_role: endpoint {
+			remote-endpoint = <&a04e_typec_hs>;
+		};
+	};
 };
 
 &u2phy {
