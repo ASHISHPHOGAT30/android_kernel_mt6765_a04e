@@ -1422,7 +1422,7 @@ static int jd_get_tp_module(void)
 		JD_I("mdt panel has been found\n");
 	/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 start*/
     } else if (NULL != strstr(command_line, "lcd_jd9365t_txd_ctc_mipi_hdp_video")){
-		ts->firmware_name = "txd_jadard_firmware.bin";
+		ts->firmware_name = "txd_ctc_jadard_firmware.bin";
 		mtp_chip_name = "TXD_CTC_JD9365";
 		JD_I("txd panel has been found\n");
 	/*hs03s_NM code for SR-AL5625-01-644 by fengzhigang at 2022/4/14 end*/

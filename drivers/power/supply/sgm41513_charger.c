@@ -14,7 +14,7 @@
 #include <linux/power_supply.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
-#include <linux/regulator/driver.h>
+#include <linux/workqueue.h>
 
 #define SGM_REG_00		0x00
 #define SGM_HIZ_MASK		BIT(7)
@@ -63,6 +63,8 @@ struct sgm41513_chip {
 	struct power_supply *psy;
 	const struct sgm41513_drvdata *drv;
 	struct mutex lock;
+	struct delayed_work poll_work;
+	unsigned int last_st;
 	u32 ichg_ma;
 	u32 iinlim_ma;
 	u32 vreg_mv;
@@ -258,38 +260,31 @@ static const struct power_supply_desc sgm41513_psy_desc = {
 	.property_is_writeable = sgm41513_prop_writeable,
 };
 
-static int sgm41513_otg_enable(struct regulator_dev *rdev)
+static void sgm41513_poll_work(struct work_struct *work)
 {
-	return regmap_update_bits(rdev_get_regmap(rdev), SGM_REG_01, SGM_OTG_EN, SGM_OTG_EN);
+	struct sgm41513_chip *chip = container_of(to_delayed_work(work),
+						  struct sgm41513_chip,
+						  poll_work);
+	unsigned int st = 0;
+
+	if (!regmap_read(chip->regmap, SGM_REG_08, &st)) {
+		unsigned int mask = SGM_VBUS_STAT_MASK | SGM_CHG_STAT_MASK | SGM_PG_STAT;
+
+		if ((st & mask) != (chip->last_st & mask)) {
+			chip->last_st = st;
+			power_supply_changed(chip->psy);
+		}
+	}
+
+	schedule_delayed_work(&chip->poll_work, msecs_to_jiffies(2000));
 }
 
-static int sgm41513_otg_disable(struct regulator_dev *rdev)
+static void sgm41513_cancel_poll(void *data)
 {
-	return regmap_update_bits(rdev_get_regmap(rdev), SGM_REG_01, SGM_OTG_EN, 0);
+	struct sgm41513_chip *chip = data;
+
+	cancel_delayed_work_sync(&chip->poll_work);
 }
-
-static int sgm41513_otg_is_enabled(struct regulator_dev *rdev)
-{
-	unsigned int val = 0;
-
-	if (regmap_read(rdev_get_regmap(rdev), SGM_REG_01, &val))
-		return 0;
-	return !!(val & SGM_OTG_EN);
-}
-
-static const struct regulator_ops sgm41513_otg_ops = {
-	.enable = sgm41513_otg_enable,
-	.disable = sgm41513_otg_disable,
-	.is_enabled = sgm41513_otg_is_enabled,
-};
-
-static const struct regulator_desc sgm41513_otg_desc = {
-	.name = "usb-otg-vbus",
-	.of_match = of_match_ptr("usb-otg-vbus"),
-	.ops = &sgm41513_otg_ops,
-	.type = REGULATOR_VOLTAGE,
-	.owner = THIS_MODULE,
-};
 
 static irqreturn_t sgm41513_irq_thread(int irq, void *data)
 {
@@ -304,8 +299,7 @@ static int sgm41513_probe(struct i2c_client *client)
 	struct device *dev = &client->dev;
 	struct sgm41513_chip *chip;
 	struct power_supply_config psy_cfg = {};
-	struct regulator_config rcfg = {};
-	unsigned int reg0b = 0;
+	unsigned int reg0b = 0, st = 0;
 	int ret;
 
 	chip = devm_kzalloc(dev, sizeof(*chip), GFP_KERNEL);
@@ -323,17 +317,13 @@ static int sgm41513_probe(struct i2c_client *client)
 	if (ret)
 		return -ENODEV;
 
-	/* Disable watchdog during bring-up and apply A04e 4.38V / 2.0A defaults */
+	/* Keep bootloader charging rails intact; only disable the hardware watchdog */
 	chip->ichg_ma = 2000;
 	chip->iinlim_ma = 1550;
 	chip->vreg_mv = 4380;
-	regmap_update_bits(chip->regmap, SGM_REG_05, SGM_WDT_MASK | SGM_TERM_EN, SGM_TERM_EN);
-	regmap_update_bits(chip->regmap, SGM_REG_04, SGM_VREG_MASK,
-			   sgm41513_encode_vreg(chip->vreg_mv) << 3);
-	regmap_update_bits(chip->regmap, SGM_REG_00, SGM_IINLIM_MASK,
-			   sgm41513_encode_iinlim(chip->iinlim_ma));
-	sgm41513_set_ichg(chip, chip->ichg_ma);
-	regmap_update_bits(chip->regmap, SGM_REG_01, SGM_CHG_EN, SGM_CHG_EN);
+	regmap_update_bits(chip->regmap, SGM_REG_05, SGM_WDT_MASK, 0);
+	regmap_read(chip->regmap, SGM_REG_08, &st);
+	chip->last_st = st;
 
 	psy_cfg.drv_data = chip;
 	psy_cfg.fwnode = dev_fwnode(dev);
@@ -341,10 +331,10 @@ static int sgm41513_probe(struct i2c_client *client)
 	if (IS_ERR(chip->psy))
 		return PTR_ERR(chip->psy);
 
-	rcfg.dev = dev;
-	rcfg.regmap = chip->regmap;
-	rcfg.driver_data = chip;
-	devm_regulator_register(dev, &sgm41513_otg_desc, &rcfg);
+	INIT_DELAYED_WORK(&chip->poll_work, sgm41513_poll_work);
+	ret = devm_add_action_or_reset(dev, sgm41513_cancel_poll, chip);
+	if (ret)
+		return ret;
 
 	if (client->irq) {
 		ret = devm_request_threaded_irq(dev, client->irq, NULL,
@@ -352,11 +342,13 @@ static int sgm41513_probe(struct i2c_client *client)
 						IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
 						"sgm41513-irq", chip);
 		if (ret)
-			return ret;
+			dev_warn(dev, "IRQ %d unavailable (%d), using 2s polling\n",
+				 client->irq, ret);
 	}
 
-	dev_info(dev, "Initialized %s charger (REG_0B=0x%02x)\n",
-		 chip->drv->is_upm6910 ? "UPM6910" : "SGM41513", reg0b);
+	schedule_delayed_work(&chip->poll_work, msecs_to_jiffies(2000));
+	dev_info(dev, "Initialized %s charger (REG_0B=0x%02x, REG_08=0x%02x)\n",
+		 chip->drv->is_upm6910 ? "UPM6910" : "SGM41513", reg0b, st);
 	return 0;
 }
 

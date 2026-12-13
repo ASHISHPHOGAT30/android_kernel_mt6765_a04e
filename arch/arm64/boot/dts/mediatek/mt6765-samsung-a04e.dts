@@ -24,21 +24,45 @@
 	chassis-type = "handset";
 
 	aliases {
+		i2c1 = &i2c1;
+		i2c2 = &i2c2;
 		i2c3 = &i2c3;
+		i2c4 = &i2c4;
 		i2c5 = &i2c5;
 		i2c6 = &i2c6;
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
 	};
 
+	/* SGM3785 GPIO-driven rear Torch/Flash LED (hs04_camera.dtsi: GPIO23=ENM torch, GPIO24=ENF flash) */
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-names = "default";
+		pinctrl-0 = <&a04e_flash_pins>;
+
+		led-torch {
+			label = "white:flash";
+			gpios = <&pio 23 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+
 	chosen {
 		stdout-path = "serial0:921600n8";
+		bootargs = "clk_ignore_unused regulator_ignore_unused";
+		kaslr-seed = <0 0>;
 	};
 
 	/* Placeholder updated dynamically by Samsung LK bootloader ATAG/FDT tags */
-	memory@40000000 {
+	memory {
 		device_type = "memory";
 		reg = <0 0x40000000 0 0x20000000>;
+	};
+
+	/* Stub required by Samsung S-Boot LK FDT patcher */
+	scp@10500000 {
+		compatible = "mediatek,scp";
+		status = "disabled";
 	};
 
 	reserved-memory {
@@ -274,30 +298,6 @@
 		>;
 	};
 
-	a04e_battery: gauge {
-		compatible = "mediatek,mt6357-gauge";
-		monitored-battery = <&a04e_pack>;
-		shunt-resistor-micro-ohms = <10000>;
-		mediatek,current-gain-permille = <1000>;
-		io-channels = <&pmic_adc MT6357_AUXADC_ISENSE>,
-			      <&pmic_adc MT6357_AUXADC_BAT_TEMP>,
-			      <&pmic_adc MT6357_AUXADC_VBIF>;
-		io-channel-names = "battery-voltage",
-				   "battery-thermistor",
-				   "thermistor-reference";
-		mediatek,thermistor-pullup-ohms = <16900>;
-		mediatek,thermistor-series-micro-ohms = <10000>;
-		mediatek,thermistor-resistance-table =
-			<(-40000) 195652>, <(-35000) 148171>, <(-30000) 113347>,
-			<(-25000) 87559>,  <(-20000) 68237>,  <(-15000) 53650>,
-			<(-10000) 42506>,  <(-5000) 33892>,   <0 27219>,
-			<5000 22021>,      <10000 17926>,     <15000 14674>,
-			<20000 12081>,     <25000 10000>,     <30000 8315>,
-			<35000 6948>,      <40000 5834>,      <45000 4917>,
-			<50000 4161>,      <55000 3535>,      <60000 3014>,
-			<65000 2586>,      <70000 2228>;
-	};
-
 	vibrator {
 		compatible = "regulator-haptic";
 		haptic-supply = <&mt6357_vibr_reg>;
@@ -322,13 +322,13 @@
 
 			trips {
 				ap_ntc_warm: trip-warm {
-					temperature = <45000>;
+					temperature = <60000>;
 					hysteresis = <2000>;
 					type = "passive";
 				};
 
 				ap_ntc_hot: trip-hot {
-					temperature = <53000>;
+					temperature = <70000>;
 					hysteresis = <2000>;
 					type = "passive";
 				};
@@ -366,7 +366,6 @@
 		compatible = "mediatek,mt6765-mt6357-sound";
 		model = "samsung-a04e";
 		mediatek,platform = <&afe>;
-		mediatek,speaker-codec = <&rt5509>;
 		hp-det-gpios = <&pio 9 GPIO_ACTIVE_LOW>;
 		pinctrl-names = "aud_mosi_off", "aud_mosi_on",
 				"aud_miso_off", "aud_miso_on",
@@ -438,11 +437,15 @@
 &{/soc} {
 	btif: serial@1100c000 {
 		compatible = "mediatek,btif";
-		reg = <0 0x1100c000 0 0x1000>;
-		interrupts = <GIC_SPI 90 IRQ_TYPE_LEVEL_LOW>;
+		reg = <0 0x1100c000 0 0x1000>,
+		      <0 0x11000880 0 0x80>,
+		      <0 0x11000900 0 0x80>;
+		interrupts = <GIC_SPI 112 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_SPI 132 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_SPI 133 IRQ_TYPE_LEVEL_LOW>;
 		clocks = <&infracfg CLK_IFR_BTIF>,
 			 <&infracfg CLK_IFR_AP_DMA>;
-		clock-names = "btif", "apdma";
+		clock-names = "btifc", "apdmac";
 	};
 
 	consys: consys@18002000 {
@@ -586,6 +589,34 @@
 	interrupts = <144 IRQ_TYPE_LEVEL_HIGH>;
 	#interrupt-cells = <2>;
 
+	codec {
+		compatible = "mediatek,mt6357-sound";
+	};
+
+	a04e_battery: gauge {
+		compatible = "mediatek,mt6357-gauge";
+		monitored-battery = <&a04e_pack>;
+		shunt-resistor-micro-ohms = <10000>;
+		mediatek,current-gain-permille = <1000>;
+		io-channels = <&pmic_adc MT6357_AUXADC_ISENSE>,
+			      <&pmic_adc MT6357_AUXADC_BAT_TEMP>,
+			      <&pmic_adc MT6357_AUXADC_VBIF>;
+		io-channel-names = "battery-voltage",
+				   "battery-thermistor",
+				   "thermistor-reference";
+		mediatek,thermistor-pullup-ohms = <16900>;
+		mediatek,thermistor-series-micro-ohms = <10000>;
+		mediatek,thermistor-resistance-table =
+			<(-40000) 195652>, <(-35000) 148171>, <(-30000) 113347>,
+			<(-25000) 87559>,  <(-20000) 68237>,  <(-15000) 53650>,
+			<(-10000) 42506>,  <(-5000) 33892>,   <0 27219>,
+			<5000 22021>,      <10000 17926>,     <15000 14674>,
+			<20000 12081>,     <25000 10000>,     <30000 8315>,
+			<35000 6948>,      <40000 5834>,      <45000 4917>,
+			<50000 4161>,      <55000 3535>,      <60000 3014>,
+			<65000 2586>,      <70000 2228>;
+	};
+
 	keys {
 		mediatek,long-press-mode = <1>;
 		power-off-time-sec = <0>;
@@ -672,6 +703,20 @@
 	status = "okay";
 };
 
+&i2c1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&a04e_i2c1_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&i2c2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&a04e_i2c2_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
 &i2c3 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&a04e_i2c3_pins>;
@@ -683,6 +728,13 @@
 		reg = <0x34>;
 		#sound-dai-cells = <0>;
 	};
+};
+
+&i2c4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&a04e_i2c4_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
 };
 
 &i2c5 {
@@ -697,7 +749,6 @@
 		reg = <0x1a>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&a04e_chg_irq_pins>;
-		interrupts-extended = <&pio 123 IRQ_TYPE_EDGE_FALLING>;
 	};
 
 	upm6910_chg: charger@65 {
@@ -705,7 +756,6 @@
 		reg = <0x65>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&a04e_chg_irq_pins>;
-		interrupts-extended = <&pio 123 IRQ_TYPE_EDGE_FALLING>;
 	};
 
 	a04e_lcd_bias: lcd-bias@3e {
@@ -798,19 +848,12 @@
 &spi1 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&a04e_spi1_pins>;
-	mediatek,pad-select = <0>, <0>, <0>;
-	cs-gpios = <0>, <0>, <0>;
+	mediatek,pad-select = <0>;
 	status = "okay";
 
-	chipone_tddi@0 {
-		compatible = "chipone-tddi";
-		reg = <0>;
-		spi-max-frequency = <10000000>;
-	};
-
-	jadard_tddi@1 {
+	jadard_tddi@0 {
 		compatible = "jadard,jdcommon";
-		reg = <1>;
+		reg = <0>;
 		spi-max-frequency = <10000000>;
 		interrupts-extended = <&pio 10 IRQ_TYPE_EDGE_FALLING>;
 		jadard,panel-sense-nums = <18 32>;
@@ -819,17 +862,6 @@
 		jadard,int-is-edge = <1>;
 		jadard,irq-gpio = <&pio 10 GPIO_ACTIVE_LOW>;
 		jadard,rst-gpio = <&pio 172 GPIO_ACTIVE_LOW>;
-	};
-
-	galaxycore_tddi@2 {
-		compatible = "gcore,touchscreen";
-		reg = <2>;
-		spi-max-frequency = <10000000>;
-		gcore,irq-gpio = <&pio 10 GPIO_ACTIVE_LOW>;
-		gcore,rst-gpio = <&pio 172 GPIO_ACTIVE_LOW>;
-		gcore,tp-resolution = <720 1600>;
-		gcore,max-touch-number = <10>;
-		gcore,lcd-resolution = <720 1600>;
 	};
 };
 
@@ -878,16 +910,8 @@
 &usb2 {
 	assigned-clocks = <&topckgen CLK_TOP_USB_TOP_SEL>;
 	assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL3_D4>;
-	dr_mode = "otg";
-	role-switch-default-mode = "peripheral";
-	usb-role-switch;
+	dr_mode = "peripheral";
 	status = "okay";
-
-	port {
-		a04e_usb_role: endpoint {
-			remote-endpoint = <&a04e_typec_hs>;
-		};
-	};
 };
 
 &u2phy {
@@ -967,12 +991,50 @@
 		};
 	};
 
+	a04e_i2c1_pins: i2c1-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO84__FUNC_SCL1>,
+				 <PINMUX_GPIO81__FUNC_SDA1>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
+	a04e_i2c2_pins: i2c2-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO103__FUNC_SCL2>,
+				 <PINMUX_GPIO104__FUNC_SDA2>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
 	a04e_i2c3_pins: i2c3-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO50__FUNC_SCL3>,
 				 <PINMUX_GPIO51__FUNC_SDA3>;
 			input-enable;
 			bias-pull-up;
+		};
+	};
+
+	a04e_i2c4_pins: i2c4-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO105__FUNC_SCL4>,
+				 <PINMUX_GPIO106__FUNC_SDA4>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
+	a04e_flash_pins: flash-pins {
+		pins-enm {
+			pinmux = <PINMUX_GPIO23__FUNC_GPIO23>;
+			output-low;
+		};
+		pins-enf {
+			pinmux = <PINMUX_GPIO24__FUNC_GPIO24>;
+			output-low;
 		};
 	};
 

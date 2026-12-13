@@ -1185,7 +1185,7 @@ PVRSRV_ERROR BridgedDispatchKM(CONNECTION_DATA * psConnection,
 	}
 	if ((ui32DispatchTableEntry + psBridgePackageKM->ui32FunctionID) > ui32GroupBoundary)
 	{
-		PVR_DPF((PVR_DBG_ERROR,
+		PVR_DPF((PVR_DBG_VERBOSE,
 		         "%s: Dispatch table entry=%d, boundary = %d, (bridge module %d, function %d)",
 		         __func__,
 		         ui32DispatchTableEntry,
@@ -1360,7 +1360,7 @@ unlock_and_return_error:
 #endif
 
 return_error:
-	if (err)
+	if (err && err != PVRSRV_ERROR_BRIDGE_EINVAL)
 	{
 		PVR_DPF((PVR_DBG_ERROR, "%s: returning (err = %d)", __func__, err));
 	}
