@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+#include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/regulator/consumer.h>
+#include <linux/spinlock.h>
 #include <sound/soc.h>
 
 struct aw8738_priv {
 	struct gpio_desc *gpiod_mode;
 	unsigned int mode;
+	bool compatible_pa;
+	spinlock_t lock;
 };
 
 static int aw8738_drv_event(struct snd_soc_dapm_widget *w,
@@ -15,10 +20,42 @@ static int aw8738_drv_event(struct snd_soc_dapm_widget *w,
 {
 	struct snd_soc_component *c = snd_soc_dapm_to_component(w->dapm);
 	struct aw8738_priv *aw = snd_soc_component_get_drvdata(c);
+	unsigned long flags;
 	int i;
 
 	switch (event) {
 	case SND_SOC_DAPM_POST_PMU:
+		if (aw->compatible_pa) {
+			/*
+			 * Samsung A04e (hs04) dual-source 1-wire speaker PA:
+			 * compatible pulse train for both Awinic AW87XX (mode 1)
+			 * and FourSemi FS15XX (mode 4) on a single GPIO.
+			 */
+			gpiod_set_value_cansleep(aw->gpiod_mode, 0);
+			usleep_range(5000, 6000);
+
+			spin_lock_irqsave(&aw->lock, flags);
+			/* AW87XX mode 1 latch + FS15XX T-sta (500 us high) */
+			gpiod_set_value(aw->gpiod_mode, 1);
+			udelay(500);
+			gpiod_set_value(aw->gpiod_mode, 0);
+			udelay(10);
+
+			/* FS15XX mode 4: 3 additional 10 us pulses */
+			for (i = 0; i < 3; i++) {
+				gpiod_set_value(aw->gpiod_mode, 1);
+				udelay(10);
+				gpiod_set_value(aw->gpiod_mode, 0);
+				udelay(10);
+			}
+
+			/* Hold high to enter work mode */
+			gpiod_set_value(aw->gpiod_mode, 1);
+			spin_unlock_irqrestore(&aw->lock, flags);
+
+			usleep_range(300, 500);
+			break;
+		}
 		for (i = 0; i < aw->mode; i++) {
 			gpiod_set_value_cansleep(aw->gpiod_mode, 0);
 			udelay(2);
@@ -29,7 +66,10 @@ static int aw8738_drv_event(struct snd_soc_dapm_widget *w,
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
 		gpiod_set_value_cansleep(aw->gpiod_mode, 0);
-		usleep_range(1000, 2000);
+		if (aw->compatible_pa)
+			usleep_range(5000, 6000);
+		else
+			usleep_range(1000, 2000);
 		break;
 	default:
 		WARN(1, "Unexpected event");
@@ -67,6 +107,9 @@ static int aw8738_probe(struct platform_device *pdev)
 	aw = devm_kzalloc(dev, sizeof(*aw), GFP_KERNEL);
 	if (!aw)
 		return -ENOMEM;
+	spin_lock_init(&aw->lock);
+	aw->compatible_pa = of_device_is_compatible(dev->of_node,
+						    "samsung,a04e-speaker-amp");
 	platform_set_drvdata(pdev, aw);
 
 	aw->gpiod_mode = devm_gpiod_get(dev, "mode", GPIOD_OUT_LOW);
@@ -74,9 +117,11 @@ static int aw8738_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(aw->gpiod_mode),
 				     "Failed to get 'mode' gpio");
 
-	ret = device_property_read_u32(dev, "awinic,mode", &aw->mode);
-	if (ret)
-		return -EINVAL;
+	if (!aw->compatible_pa) {
+		ret = device_property_read_u32(dev, "awinic,mode", &aw->mode);
+		if (ret)
+			return -EINVAL;
+	}
 
 	return devm_snd_soc_register_component(&pdev->dev,
 					       &aw8738_component_driver,
@@ -86,6 +131,7 @@ static int aw8738_probe(struct platform_device *pdev)
 #ifdef CONFIG_OF
 static const struct of_device_id aw8738_of_match[] = {
 	{ .compatible = "awinic,aw8738" },
+	{ .compatible = "samsung,a04e-speaker-amp" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, aw8738_of_match);

@@ -362,10 +362,18 @@
 		};
 	};
 
+	speaker_amp: speaker-amp {
+		compatible = "samsung,a04e-speaker-amp";
+		mode-gpios = <&pio 159 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&a04e_spk_amp_pins>;
+	};
+
 	sound: sound {
 		compatible = "mediatek,mt6765-mt6357-sound";
 		model = "samsung-a04e";
 		mediatek,platform = <&afe>;
+		mediatek,speaker-amplifier = <&speaker_amp>;
 		hp-det-gpios = <&pio 9 GPIO_ACTIVE_LOW>;
 		pinctrl-names = "aud_mosi_off", "aud_mosi_on",
 				"aud_miso_off", "aud_miso_on",
@@ -727,6 +735,7 @@
 		compatible = "richtek,rt5509";
 		reg = <0x34>;
 		#sound-dai-cells = <0>;
+		status = "disabled";
 	};
 };
 
@@ -1331,6 +1340,13 @@
 			pinmux = <PINMUX_GPIO1__FUNC_GPIO1>;
 			input-enable;
 			bias-pull-up;
+		};
+	};
+
+	a04e_spk_amp_pins: spk-amp-pins {
+		pins-spk-amp {
+			pinmux = <PINMUX_GPIO159__FUNC_GPIO159>;
+			output-low;
 		};
 	};
 
