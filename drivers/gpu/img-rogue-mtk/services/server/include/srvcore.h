@@ -126,7 +126,7 @@ UnsetDispatchTableEntry(IMG_UINT32 ui32BridgeGroup,
 
 /* PRQA S 0884,3410 2*/ /* macro relies on the lack of brackets */
 #define SetDispatchTableEntry(ui32BridgeGroup, ui32Index, pfFunction,\
-					hBridgeLock) \
+					hBridgeLock, ...) \
 	_SetDispatchTableEntry(ui32BridgeGroup, ui32Index, #ui32Index, (BridgeWrapperFunction)pfFunction, #pfFunction,\
 							(POS_LOCK)hBridgeLock, #hBridgeLock)
 
