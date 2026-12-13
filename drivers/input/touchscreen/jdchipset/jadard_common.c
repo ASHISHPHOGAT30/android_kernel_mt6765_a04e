@@ -846,6 +846,12 @@ static int jadard_get_FW(void)
 	JD_I("file name = %s\n", jd_i_CTPM_firmware_name);
 
 	ret = request_firmware(&fw, jd_i_CTPM_firmware_name, pjadard_ts_data->dev);
+	if (ret < 0 && jd_i_CTPM_firmware_name &&
+	    strcmp(jd_i_CTPM_firmware_name, "txd_jadard_firmware.bin") != 0) {
+		JD_W("%s: %s missing (ret:%d), falling back to txd_jadard_firmware.bin\n",
+		     __func__, jd_i_CTPM_firmware_name, ret);
+		ret = request_firmware(&fw, "txd_jadard_firmware.bin", pjadard_ts_data->dev);
+	}
 	if (ret < 0) {
 		JD_E("%s: Open file fail(ret:%d)\n", __func__, ret);
 		return JD_FILE_OPEN_FAIL;
@@ -876,12 +882,14 @@ static void jadard_upgrade_process(struct work_struct *work)
 #endif
 
 #ifdef JD_SMART_WAKEUP
+extern int smart_wakeup_open_flag;
 /*hs03s code for SR-AL5625-01-305 by yuanliding at 20210521 start*/
 void jadard_enable_gesture_wakeup(void)
 {
 	struct jadard_ts_data *ts = pjadard_ts_data;
 
 	ts->SMWP_enable = true;
+	smart_wakeup_open_flag = 1;
 
 	g_module_fp.fp_set_SMWP_enable(ts->SMWP_enable);
 	JD_I("%s: SMART_WAKEUP_enable = %d.\n", __func__, ts->SMWP_enable);
@@ -892,6 +900,7 @@ void jadard_disable_gesture_wakeup(void)
 	struct jadard_ts_data *ts = pjadard_ts_data;
 
 	ts->SMWP_enable = false;
+	smart_wakeup_open_flag = 0;
 
 	g_module_fp.fp_set_SMWP_enable(ts->SMWP_enable);
 	JD_I("%s: SMART_WAKEUP_enable = %d.\n", __func__, ts->SMWP_enable);
@@ -942,10 +951,13 @@ static ssize_t jadard_SMWP_write(struct file *file, const char *buf,
 		return -EFAULT;
 	}
 
-	if (buf_tmp[0] == '1')
+	if (buf_tmp[0] == '1') {
 		ts->SMWP_enable = true;
-	else
+		smart_wakeup_open_flag = 1;
+	} else {
 		ts->SMWP_enable = false;
+		smart_wakeup_open_flag = 0;
+	}
 
 	g_module_fp.fp_set_SMWP_enable(ts->SMWP_enable);
 	JD_I("%s: SMART_WAKEUP_enable = %d.\n", __func__, ts->SMWP_enable);
@@ -1568,7 +1580,8 @@ int jadard_chip_common_init(void)
 #endif
 
 #ifdef JD_SMART_WAKEUP
-	ts->SMWP_enable = false;
+	ts->SMWP_enable = true;
+	smart_wakeup_open_flag = 1;
 	ts->gesture_cust_en[0] = true;
 	wake_lock_init(&ts->ts_SMWP_wake_lock, WAKE_LOCK_SUSPEND, JADARD_common_NAME);
 #endif

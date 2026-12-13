@@ -132,6 +132,11 @@ int jadard_mcu_0f_upgrade_fw(char *file_name)
 	JD_I("file name = %s\n", file_name);
 
 	err = request_firmware(&fw, file_name, pjadard_ts_data->dev);
+	if (err < 0 && file_name && strcmp(file_name, "txd_jadard_firmware.bin") != 0) {
+		JD_W("%s: %s missing (ret:%d), falling back to txd_jadard_firmware.bin\n",
+		     __func__, file_name, err);
+		err = request_firmware(&fw, "txd_jadard_firmware.bin", pjadard_ts_data->dev);
+	}
 
 	if (err < 0) {
 		JD_E("%s: Open file fail(ret:%d)\n", __func__, err);

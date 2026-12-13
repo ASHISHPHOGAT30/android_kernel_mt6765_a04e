@@ -375,15 +375,17 @@
 		mediatek,platform = <&afe>;
 		mediatek,speaker-amplifier = <&speaker_amp>;
 		hp-det-gpios = <&pio 9 GPIO_ACTIVE_LOW>;
-		pinctrl-names = "aud_mosi_off", "aud_mosi_on",
+		pinctrl-names = "default",
+				"aud_mosi_off", "aud_mosi_on",
 				"aud_miso_off", "aud_miso_on",
 				"aud_i2s3_off", "aud_i2s3_on";
-		pinctrl-0 = <&a04e_aud_mosi_off_pins>;
-		pinctrl-1 = <&a04e_aud_mosi_on_pins>;
-		pinctrl-2 = <&a04e_aud_miso_off_pins>;
-		pinctrl-3 = <&a04e_aud_miso_on_pins>;
-		pinctrl-4 = <&a04e_aud_i2s3_off_pins>;
-		pinctrl-5 = <&a04e_aud_i2s3_on_pins>;
+		pinctrl-0 = <&a04e_hp_det_pins>;
+		pinctrl-1 = <&a04e_aud_mosi_off_pins>;
+		pinctrl-2 = <&a04e_aud_mosi_on_pins>;
+		pinctrl-3 = <&a04e_aud_miso_off_pins>;
+		pinctrl-4 = <&a04e_aud_miso_on_pins>;
+		pinctrl-5 = <&a04e_aud_i2s3_off_pins>;
+		pinctrl-6 = <&a04e_aud_i2s3_on_pins>;
 	};
 
 	touch: touch {
@@ -756,15 +758,12 @@
 	sgm41513_chg: charger@1a {
 		compatible = "sgmicro,sgm41513";
 		reg = <0x1a>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&a04e_chg_irq_pins>;
 	};
 
 	upm6910_chg: charger@65 {
 		compatible = "upmicro,upm6910";
 		reg = <0x65>;
-		pinctrl-names = "default";
-		pinctrl-0 = <&a04e_chg_irq_pins>;
+		status = "disabled";
 	};
 
 	a04e_lcd_bias: lcd-bias@3e {
@@ -1031,6 +1030,14 @@
 		};
 	};
 
+	a04e_hp_det_pins: hp-det-pins {
+		pins-hp-det {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+			input-enable;
+			bias-disable;
+		};
+	};
+
 	a04e_flash_pins: flash-pins {
 		pins-enm {
 			pinmux = <PINMUX_GPIO23__FUNC_GPIO23>;
@@ -1066,14 +1073,6 @@
 				 <PINMUX_GPIO26__FUNC_SPI1_A_CSB>,
 				 <PINMUX_GPIO27__FUNC_SPI1_A_MO>,
 				 <PINMUX_GPIO28__FUNC_SPI1_A_CLK>;
-		};
-	};
-
-	a04e_chg_irq_pins: chg-irq-pins {
-		pins-irq {
-			pinmux = <PINMUX_GPIO123__FUNC_GPIO123>;
-			input-enable;
-			bias-pull-up;
 		};
 	};
 

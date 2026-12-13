@@ -221,19 +221,25 @@ static struct snd_soc_dai_link mt6765_mt6357_dai_links[] = {
 
 static const struct snd_soc_dapm_widget mt6765_mt6357_widgets[] = {
 	SND_SOC_DAPM_SPK("Speaker", NULL),
+	SND_SOC_DAPM_SPK("Earpiece", NULL),
 	SND_SOC_DAPM_HP("Headphone", NULL),
 	SND_SOC_DAPM_MIC("Main Mic", NULL),
+	SND_SOC_DAPM_MIC("Headset Mic", NULL),
 };
 
 static const struct snd_kcontrol_new mt6765_mt6357_controls[] = {
 	SOC_DAPM_PIN_SWITCH("Speaker"),
+	SOC_DAPM_PIN_SWITCH("Earpiece"),
 	SOC_DAPM_PIN_SWITCH("Headphone"),
 	SOC_DAPM_PIN_SWITCH("Main Mic"),
+	SOC_DAPM_PIN_SWITCH("Headset Mic"),
 };
 
 static const struct snd_soc_dapm_route mt6765_mt6357_routes[] = {
+	{"Earpiece", NULL, "Hansdet"},
 	{"Headphone", NULL, "Headphones"},
 	{"AIN0", NULL, "Main Mic"},
+	{"AIN1", NULL, "Headset Mic"},
 };
 
 /* The speaker amplifier sits between the codec line out and the speaker. */

@@ -56,7 +56,10 @@ struct a04e_panel {
 	struct backlight_device *backlight;
 	bool from_lk;
 	bool prepared;
+	bool lp_kept_power;
 };
+
+__weak int smart_wakeup_open_flag;
 
 static const struct a04e_dsi_cmd hs04_hdplus1600_dsi_default_vdo_init[] = {
 	{ .delay_ms = 120 },
@@ -873,18 +876,22 @@ static int a04e_panel_prepare(struct drm_panel *panel)
 	if (ctx->prepared)
 		return 0;
 
-	if (ctx->vsp) {
-		ret = regulator_enable(ctx->vsp);
-		if (ret)
-			return ret;
-		usleep_range(2000, 3000);
-	}
-	if (ctx->vsn) {
-		ret = regulator_enable(ctx->vsn);
-		if (ret) {
-			if (ctx->vsp)
-				regulator_disable(ctx->vsp);
-			return ret;
+	if (ctx->lp_kept_power) {
+		ctx->lp_kept_power = false;
+	} else {
+		if (ctx->vsp) {
+			ret = regulator_enable(ctx->vsp);
+			if (ret)
+				return ret;
+			usleep_range(2000, 3000);
+		}
+		if (ctx->vsn) {
+			ret = regulator_enable(ctx->vsn);
+			if (ret) {
+				if (ctx->vsp)
+					regulator_disable(ctx->vsp);
+				return ret;
+			}
 		}
 	}
 
@@ -942,6 +949,13 @@ static int a04e_panel_unprepare(struct drm_panel *panel)
 
 	if (!ctx->prepared)
 		return 0;
+
+	/* Keep TDDI reset & VSP/VSN bias powered when touch double-tap-to-wake is active */
+	if (smart_wakeup_open_flag) {
+		ctx->lp_kept_power = true;
+		ctx->prepared = false;
+		return 0;
+	}
 
 	gpiod_set_value_cansleep(ctx->reset, 1);
 	msleep(5);
