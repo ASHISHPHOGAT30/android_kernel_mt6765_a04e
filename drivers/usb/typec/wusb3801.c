@@ -314,6 +314,8 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 			else
 				usb_role = USB_ROLE_NONE;
 
+			dev_info(dev, "partner change: status=0x%02x partner=0x%02x -> usb_role=%d\n",
+				 status, partner_type, usb_role);
 			usb_role_switch_set_role(wusb3801->role_sw, usb_role);
 		}
 	}

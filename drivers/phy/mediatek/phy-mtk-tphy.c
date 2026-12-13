@@ -62,6 +62,7 @@
 #define PA2_RG_SIF_U2PLL_FORCE_EN	BIT(18)
 
 #define U3P_USBPHYACR5		0x014
+#define PA5_RG_U2_HOST_MODE		BIT(16)
 #define PA5_RG_U2_HSTX_SRCAL_EN	BIT(15)
 #define PA5_RG_U2_HSTX_SRCTRL		GENMASK(14, 12)
 #define PA5_RG_U2_HS_100U_U3_EN	BIT(11)
@@ -111,13 +112,19 @@
 
 #define U3P_U2PHYDTM1		0x06C
 #define P2C_RG_UART_EN			BIT(16)
+#define P2C_FORCE_VBUSVALID		BIT(13)
+#define P2C_FORCE_SESSEND		BIT(12)
+#define P2C_FORCE_BVALID		BIT(11)
 #define P2C_FORCE_ENTER_DEVICE_MODE	BIT(10)
 #define P2C_FORCE_IDDIG		BIT(9)
+#define P2C_FORCE_IDPULLUP		BIT(8)
+#define P2C_FORCE_OTG_ALL		GENMASK(13, 8)
 #define P2C_RG_VBUSVALID		BIT(5)
 #define P2C_RG_SESSEND			BIT(4)
 #define P2C_RG_BVALID			BIT(3)
 #define P2C_RG_AVALID			BIT(2)
 #define P2C_RG_IDDIG			BIT(1)
+#define P2C_RG_IDPULLUP		BIT(0)
 
 #define U3P_U2PHYBC12C		0x080
 #define P2C_RG_CHGDT_EN		BIT(0)
@@ -934,29 +941,37 @@ static void u2_phy_instance_set_mode(struct mtk_tphy *tphy,
 	u32 tmp;
 
 	/*
-	 * Where the session signals are forced (MT6765's musb), a host or device
-	 * has one and no role has none: the controller keeps the role a session
-	 * began with until it sees one end, and with VBUS valid reported all along
-	 * it started a device session off the port's own VBUS as a drive was
-	 * plugged in. Unforced, these bits are not looked at.
+	 * MT6765's MUSB requires all six session/ID force bits (bits 13:8 of
+	 * U3P_U2PHYDTM1) to be asserted so the controller observes VBUSVALID,
+	 * BVALID, AVALID, SESSEND, IDDIG, and IDPULLUP reliably across host,
+	 * peripheral, and disconnected states, plus U3P_USBPHYACR5 BIT(16)
+	 * during host mode.
 	 */
 	tmp = readl(u2_banks->com + U3P_U2PHYDTM1);
 	switch (mode) {
 	case PHY_MODE_USB_DEVICE:
-		tmp |= P2C_FORCE_IDDIG | P2C_RG_IDDIG;
-		tmp |= P2C_RG_VBUSVALID | P2C_RG_AVALID | P2C_RG_BVALID;
+		tmp |= P2C_FORCE_OTG_ALL;
+		tmp |= P2C_RG_VBUSVALID | P2C_RG_BVALID | P2C_RG_AVALID |
+		       P2C_RG_IDDIG | P2C_RG_IDPULLUP;
 		tmp &= ~P2C_RG_SESSEND;
+		mtk_phy_clear_bits(u2_banks->com + U3P_USBPHYACR5,
+				   PA5_RG_U2_HOST_MODE);
 		break;
 	case PHY_MODE_USB_HOST:
-		tmp |= P2C_FORCE_IDDIG;
-		tmp &= ~P2C_RG_IDDIG;
-		tmp |= P2C_RG_VBUSVALID | P2C_RG_AVALID | P2C_RG_BVALID;
-		tmp &= ~P2C_RG_SESSEND;
+		tmp |= P2C_FORCE_OTG_ALL;
+		tmp |= P2C_RG_VBUSVALID | P2C_RG_BVALID | P2C_RG_AVALID |
+		       P2C_RG_IDPULLUP;
+		tmp &= ~(P2C_RG_SESSEND | P2C_RG_IDDIG);
+		mtk_phy_set_bits(u2_banks->com + U3P_USBPHYACR5,
+				 PA5_RG_U2_HOST_MODE);
 		break;
 	case PHY_MODE_USB_OTG:
-		tmp &= ~(P2C_FORCE_IDDIG | P2C_RG_IDDIG);
-		tmp &= ~(P2C_RG_VBUSVALID | P2C_RG_AVALID | P2C_RG_BVALID);
-		tmp |= P2C_RG_SESSEND;
+		tmp |= P2C_FORCE_OTG_ALL;
+		tmp &= ~(P2C_RG_VBUSVALID | P2C_RG_BVALID | P2C_RG_AVALID |
+			 P2C_RG_IDDIG);
+		tmp |= P2C_RG_SESSEND | P2C_RG_IDPULLUP;
+		mtk_phy_clear_bits(u2_banks->com + U3P_USBPHYACR5,
+				   PA5_RG_U2_HOST_MODE);
 		break;
 	default:
 		return;

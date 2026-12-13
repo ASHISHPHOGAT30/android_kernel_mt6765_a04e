@@ -6,6 +6,7 @@
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
+#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
@@ -21,6 +22,7 @@
 
 #define HI556_LINK_FREQ_437MHZ		437000000ULL
 #define HI556_MCLK			19200000
+#define HI556_MCLK_24M			24000000
 #define HI556_DATA_LANES		2
 #define HI556_RGB_DEPTH			10
 
@@ -647,6 +649,7 @@ struct hi556 {
 
 	/* GPIOs, clocks, etc. */
 	struct gpio_desc *reset_gpio;
+	struct gpio_desc *shutdown_gpio;
 	struct clk *clk;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(hi556_supply_names)];
 
@@ -1282,6 +1285,7 @@ static int hi556_suspend(struct device *dev)
 	struct hi556 *hi556 = to_hi556(sd);
 
 	gpiod_set_value_cansleep(hi556->reset_gpio, 1);
+	gpiod_set_value_cansleep(hi556->shutdown_gpio, 1);
 	regulator_bulk_disable(ARRAY_SIZE(hi556_supply_names),
 			       hi556->supplies);
 	clk_disable_unprepare(hi556->clk);
@@ -1304,6 +1308,11 @@ static int hi556_resume(struct device *dev)
 		dev_err(dev, "failed to enable regulators: %d", ret);
 		clk_disable_unprepare(hi556->clk);
 		return ret;
+	}
+
+	if (hi556->shutdown_gpio) {
+		gpiod_set_value_cansleep(hi556->shutdown_gpio, 0);
+		usleep_range(2000, 2200);
 	}
 
 	if (hi556->reset_gpio) {
@@ -1341,13 +1350,19 @@ static int hi556_probe(struct i2c_client *client)
 		return dev_err_probe(hi556->dev, PTR_ERR(hi556->reset_gpio),
 				     "failed to get reset GPIO\n");
 
+	hi556->shutdown_gpio = devm_gpiod_get_optional(hi556->dev, "shutdown",
+						       GPIOD_OUT_HIGH);
+	if (IS_ERR(hi556->shutdown_gpio))
+		return dev_err_probe(hi556->dev, PTR_ERR(hi556->shutdown_gpio),
+				     "failed to get shutdown GPIO\n");
+
 	hi556->clk = devm_v4l2_sensor_clk_get(hi556->dev, "clk");
 	if (IS_ERR(hi556->clk))
 		return dev_err_probe(hi556->dev, PTR_ERR(hi556->clk),
 				     "failed to get clock\n");
 
 	freq = clk_get_rate(hi556->clk);
-	if (freq != HI556_MCLK)
+	if (freq != HI556_MCLK && freq != HI556_MCLK_24M)
 		return dev_err_probe(hi556->dev, -EINVAL,
 				     "external clock %lu is not supported\n",
 				     freq);
@@ -1437,9 +1452,16 @@ static const struct acpi_device_id hi556_acpi_ids[] = {
 MODULE_DEVICE_TABLE(acpi, hi556_acpi_ids);
 #endif
 
+static const struct of_device_id hi556_of_match[] = {
+	{ .compatible = "hynix,hi556" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, hi556_of_match);
+
 static struct i2c_driver hi556_i2c_driver = {
 	.driver = {
 		.name = "hi556",
+		.of_match_table = hi556_of_match,
 		.acpi_match_table = ACPI_PTR(hi556_acpi_ids),
 		.pm = pm_sleep_ptr(&hi556_pm_ops),
 	},

@@ -16,6 +16,7 @@
 #include <sound/soc-jack.h>
 
 #include "mt6765-afe-common.h"
+#include "../../codecs/mt6357-accdet.h"
 
 enum {
 	PIN_STATE_MOSI_OFF,
@@ -41,7 +42,9 @@ struct mt6765_mt6357_priv {
 	struct pinctrl_state *pin_states[PIN_STATE_MAX];
 	struct snd_soc_jack headset_jack;
 	struct snd_soc_jack_gpio hp_jack_gpio;
+	struct device_node *accdet_node;
 	bool has_spk_codec;
+	bool has_spk_amp;
 };
 
 static int mt6765_mt6357_select_pins(struct snd_soc_pcm_runtime *rtd,
@@ -263,13 +266,41 @@ static struct snd_soc_jack_pin mt6765_hp_jack_pins[] = {
 	},
 };
 
+static struct snd_soc_jack_pin mt6765_headset_jack_pins[] = {
+	{
+		.pin = "Headphone",
+		.mask = SND_JACK_HEADPHONE,
+	},
+	{
+		.pin = "Headset Mic",
+		.mask = SND_JACK_MICROPHONE,
+	},
+};
+
 static int mt6765_mt6357_late_probe(struct snd_soc_card *card)
 {
 	struct mt6765_mt6357_priv *priv = snd_soc_card_get_drvdata(card);
 	struct snd_soc_dapm_context *dapm = snd_soc_card_to_dapm(card);
 	int ret;
 
-	if (device_property_present(card->dev, "hp-det-gpios")) {
+	if (priv->accdet_node) {
+		struct snd_soc_component *comp;
+
+		ret = snd_soc_card_jack_new_pins(card, "Headset Jack",
+						 SND_JACK_HEADSET,
+						 &priv->headset_jack,
+						 mt6765_headset_jack_pins,
+						 ARRAY_SIZE(mt6765_headset_jack_pins));
+		if (!ret) {
+			for_each_card_components(card, comp) {
+				if (comp->dev && comp->dev->of_node == priv->accdet_node) {
+					mt6357_accdet_enable_jack_detect(comp,
+									 &priv->headset_jack);
+					break;
+				}
+			}
+		}
+	} else if (device_property_present(card->dev, "hp-det-gpios")) {
 		ret = snd_soc_card_jack_new_pins(card, "Headphone Jack",
 						 SND_JACK_HEADPHONE,
 						 &priv->headset_jack,
@@ -288,7 +319,7 @@ static int mt6765_mt6357_late_probe(struct snd_soc_card *card)
 		return snd_soc_dapm_add_routes(dapm, mt6765_mt6357_i2s_amp_routes,
 					       ARRAY_SIZE(mt6765_mt6357_i2s_amp_routes));
 
-	if (card->num_aux_devs)
+	if (priv->has_spk_amp)
 		return snd_soc_dapm_add_routes(dapm, mt6765_mt6357_amp_routes,
 					       ARRAY_SIZE(mt6765_mt6357_amp_routes));
 
@@ -341,7 +372,7 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 {
 	struct snd_soc_card *card = &mt6765_mt6357_card;
 	struct device *dev = &pdev->dev;
-	struct device_node *platform_node, *amp_node, *spk_codec_node;
+	struct device_node *platform_node, *amp_node, *spk_codec_node, *accdet_node;
 	struct snd_soc_dai_link *dai_link;
 	struct mt6765_mt6357_priv *priv;
 	int i, ret;
@@ -389,25 +420,46 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 	}
 
 	amp_node = of_parse_phandle(dev->of_node, "mediatek,speaker-amplifier", 0);
-	if (amp_node && !spk_codec_node) {
-		struct snd_soc_aux_dev *aux;
-		struct snd_soc_codec_conf *conf;
+	accdet_node = of_parse_phandle(dev->of_node, "mediatek,accdet", 0);
+	priv->accdet_node = accdet_node;
 
-		aux = devm_kzalloc(dev, sizeof(*aux), GFP_KERNEL);
-		conf = devm_kzalloc(dev, sizeof(*conf), GFP_KERNEL);
-		if (!aux || !conf) {
-			ret = -ENOMEM;
-			goto err_put_nodes;
+	{
+		unsigned int n_aux = 0, idx = 0;
+
+		if (amp_node && !spk_codec_node)
+			n_aux++;
+		if (accdet_node)
+			n_aux++;
+
+		if (n_aux) {
+			struct snd_soc_aux_dev *aux;
+
+			aux = devm_kcalloc(dev, n_aux, sizeof(*aux), GFP_KERNEL);
+			if (!aux) {
+				ret = -ENOMEM;
+				goto err_put_nodes;
+			}
+			if (amp_node && !spk_codec_node) {
+				struct snd_soc_codec_conf *conf;
+
+				conf = devm_kzalloc(dev, sizeof(*conf), GFP_KERNEL);
+				if (!conf) {
+					ret = -ENOMEM;
+					goto err_put_nodes;
+				}
+				aux[idx++].dlc.of_node = amp_node;
+				conf->dlc.of_node = amp_node;
+				conf->name_prefix = "Speaker Amp";
+				card->codec_conf = conf;
+				card->num_configs = 1;
+				priv->has_spk_amp = true;
+			}
+			if (accdet_node)
+				aux[idx++].dlc.of_node = accdet_node;
+
+			card->aux_dev = aux;
+			card->num_aux_devs = n_aux;
 		}
-
-		aux->dlc.of_node = amp_node;
-		card->aux_dev = aux;
-		card->num_aux_devs = 1;
-
-		conf->dlc.of_node = amp_node;
-		conf->name_prefix = "Speaker Amp";
-		card->codec_conf = conf;
-		card->num_configs = 1;
 	}
 
 	mt6765_mt6357_get_pins(dev, priv);
@@ -418,6 +470,7 @@ static int mt6765_mt6357_dev_probe(struct platform_device *pdev)
 		dev_err_probe(dev, ret, "failed to register card\n");
 
 err_put_nodes:
+	of_node_put(accdet_node);
 	of_node_put(amp_node);
 err_put_spk_node:
 	of_node_put(spk_codec_node);

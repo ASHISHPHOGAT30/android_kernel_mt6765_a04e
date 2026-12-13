@@ -2874,6 +2874,13 @@ config SND_SOC_MT6359
 	  Enable support for the platform which uses MT6359 as
 	  external codec device.
 
+config SND_SOC_MT6357_ACCDET
+	tristate "MediaTek MT6357 ACCDET driver"
+	depends on MFD_MT6397
+	help
+	  Enable MediaTek MT6357 PMIC ACCDET 3.5mm headset jack detection
+	  using internal PMIC EINT0 comparator and AUXADC channel.
+
 config SND_SOC_MT6359_ACCDET
 	tristate "MediaTek MT6359 ACCDET driver"
 	depends on MTK_PMIC_WRAP

@@ -28,6 +28,7 @@
 #define SGM_CHG_EN		BIT(4)
 
 #define SGM_REG_02		0x02
+#define SGM_BOOST_LIM_1P2A	BIT(7)
 #define SGM_ICHG_MASK		GENMASK(5, 0)
 
 #define SGM_REG_03		0x03
@@ -42,13 +43,18 @@
 #define SGM_WDT_MASK		GENMASK(5, 4)
 
 #define SGM_REG_06		0x06
+#define SGM_BOOSTV_MASK		GENMASK(5, 4)
+#define SGM_BOOSTV_5V		(1 << 4)
 #define SGM_VINDPM_MASK		GENMASK(3, 0)
 
 #define SGM_REG_07		0x07
+#define SGM_BATFET_RST_EN	BIT(2)
 #define SGM_REG_08		0x08
 #define SGM_VBUS_STAT_MASK	GENMASK(7, 5)
 #define SGM_CHG_STAT_MASK	GENMASK(4, 3)
 #define SGM_PG_STAT		BIT(2)
+
+#define SGM_REG_09		0x09
 
 #define SGM_REG_0A		0x0A
 #define SGM_REG_0B		0x0B
@@ -292,12 +298,26 @@ static void sgm41513_cancel_poll(void *data)
 static int sgm41513_otg_vbus_enable(struct regulator_dev *rdev)
 {
 	struct sgm41513_chip *chip = rdev_get_drvdata(rdev);
+	unsigned int r01 = 0, r08 = 0, r09 = 0;
 	int ret;
 
 	mutex_lock(&chip->lock);
+	regmap_update_bits(chip->regmap, SGM_REG_00, SGM_HIZ_MASK, 0);
+	regmap_update_bits(chip->regmap, SGM_REG_06, SGM_BOOSTV_MASK, SGM_BOOSTV_5V);
+	regmap_update_bits(chip->regmap, SGM_REG_02, SGM_BOOST_LIM_1P2A, SGM_BOOST_LIM_1P2A);
 	ret = regmap_update_bits(chip->regmap, SGM_REG_01,
 				 SGM_OTG_EN | SGM_CHG_EN, SGM_OTG_EN);
 	mutex_unlock(&chip->lock);
+
+	if (!ret) {
+		msleep(50);
+		regmap_read(chip->regmap, SGM_REG_01, &r01);
+		regmap_read(chip->regmap, SGM_REG_08, &r08);
+		regmap_read(chip->regmap, SGM_REG_09, &r09);
+		dev_info(chip->dev,
+			 "OTG 5V/1.2A boost ON (REG_01=0x%02x REG_08=0x%02x REG_09=0x%02x)\n",
+			 r01, r08, r09);
+	}
 	return ret;
 }
 
@@ -310,6 +330,7 @@ static int sgm41513_otg_vbus_disable(struct regulator_dev *rdev)
 	ret = regmap_update_bits(chip->regmap, SGM_REG_01,
 				 SGM_OTG_EN | SGM_CHG_EN, SGM_CHG_EN);
 	mutex_unlock(&chip->lock);
+	dev_info(chip->dev, "OTG 5V boost OFF (ret=%d)\n", ret);
 	return ret;
 }
 
@@ -372,11 +393,14 @@ static int sgm41513_probe(struct i2c_client *client)
 	if (ret)
 		return -ENODEV;
 
-	/* Keep bootloader charging rails intact; only disable the hardware watchdog */
+	/* Keep bootloader charging rails intact; disable WDT/BATFET reset & set OTG 5V/1.2A */
 	chip->ichg_ma = 2000;
 	chip->iinlim_ma = 1550;
 	chip->vreg_mv = 4380;
 	regmap_update_bits(chip->regmap, SGM_REG_05, SGM_WDT_MASK, 0);
+	regmap_update_bits(chip->regmap, SGM_REG_07, SGM_BATFET_RST_EN, 0);
+	regmap_update_bits(chip->regmap, SGM_REG_06, SGM_BOOSTV_MASK, SGM_BOOSTV_5V);
+	regmap_update_bits(chip->regmap, SGM_REG_02, SGM_BOOST_LIM_1P2A, SGM_BOOST_LIM_1P2A);
 	regmap_read(chip->regmap, SGM_REG_08, &st);
 	chip->last_st = st;
 

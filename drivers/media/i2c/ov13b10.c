@@ -6,6 +6,7 @@
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
+#include <linux/mod_devicetable.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
@@ -574,6 +575,7 @@ static const char * const ov13b10_test_pattern_menu[] = {
 #define OV13B10_LINK_FREQ_INDEX_0	0
 
 #define OV13B10_EXT_CLK			19200000
+#define OV13B10_EXT_CLK_24M		24000000
 #define OV13B10_4_DATA_LANES		4
 #define OV13B10_2_DATA_LANES		2
 
@@ -715,6 +717,7 @@ struct ov13b10 {
 	struct v4l2_ctrl_handler ctrl_handler;
 
 	struct clk *img_clk;
+	unsigned long ext_clk;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(ov13b10_supply_names)];
 	struct gpio_desc *reset;
 
@@ -1261,6 +1264,25 @@ static int ov13b10_start_streaming(struct ov13b10 *ov13b)
 		return ret;
 	}
 
+	/* Override PLL dividers when driven by 24 MHz MCLK (e.g. MT6765) */
+	if (ov13b->ext_clk == OV13B10_EXT_CLK_24M) {
+		static const struct ov13b10_reg pll_24m_regs[] = {
+			{0x0303, 0x01},
+			{0x0305, 0x46},
+			{0x0325, 0x50},
+		};
+		static const struct ov13b10_reg_list pll_24m_list = {
+			.num_of_regs = ARRAY_SIZE(pll_24m_regs),
+			.regs = pll_24m_regs,
+		};
+
+		ret = ov13b10_write_reg_list(ov13b, &pll_24m_list);
+		if (ret) {
+			dev_err(ov13b->dev, "%s failed to set 24MHz plls\n", __func__);
+			return ret;
+		}
+	}
+
 	/* Apply default values of current mode */
 	reg_list = &ov13b->cur_mode->reg_list;
 	ret = ov13b10_write_reg_list(ov13b, reg_list);
@@ -1491,10 +1513,11 @@ static int ov13b10_get_pm_resources(struct ov13b10 *ov13b)
 				     "failed to get imaging clock\n");
 
 	freq = clk_get_rate(ov13b->img_clk);
-	if (freq != OV13B10_EXT_CLK)
+	if (freq != OV13B10_EXT_CLK && freq != OV13B10_EXT_CLK_24M)
 		return dev_err_probe(ov13b->dev, -EINVAL,
 				     "external clock %lu is not supported\n",
 				     freq);
+	ov13b->ext_clk = freq;
 
 	for (unsigned int i = 0; i < ARRAY_SIZE(ov13b10_supply_names); i++)
 		ov13b->supplies[i].supply = ov13b10_supply_names[i];
@@ -1705,10 +1728,17 @@ static const struct acpi_device_id ov13b10_acpi_ids[] = {
 MODULE_DEVICE_TABLE(acpi, ov13b10_acpi_ids);
 #endif
 
+static const struct of_device_id ov13b10_of_match[] = {
+	{ .compatible = "ovti,ov13b10" },
+	{ /* sentinel */ }
+};
+MODULE_DEVICE_TABLE(of, ov13b10_of_match);
+
 static struct i2c_driver ov13b10_i2c_driver = {
 	.driver = {
 		.name = "ov13b10",
 		.pm = pm_ptr(&ov13b10_pm_ops),
+		.of_match_table = ov13b10_of_match,
 		.acpi_match_table = ACPI_PTR(ov13b10_acpi_ids),
 	},
 	.probe = ov13b10_probe,
