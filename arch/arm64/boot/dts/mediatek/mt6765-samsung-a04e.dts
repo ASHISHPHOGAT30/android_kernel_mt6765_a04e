@@ -387,7 +387,7 @@
 		pinctrl-5 = <&a04e_aud_i2s3_on_pins>;
 	};
 
-	md1_sim1_hot_plug_eint: md1_sim1_hot_plug_eint {
+	md1_sim1_hot_plug_eint: MD1_SIM1_HOT_PLUG_EINT {
 		compatible = "mediatek,md1_sim1_hot_plug_eint-eint";
 		interrupts = <0 8>;
 		debounce = <0 10000>;
@@ -397,7 +397,7 @@
 		status = "okay";
 	};
 
-	md1_sim2_hot_plug_eint: md1_sim2_hot_plug_eint {
+	md1_sim2_hot_plug_eint: MD1_SIM2_HOT_PLUG_EINT {
 		compatible = "mediatek,md1_sim2_hot_plug_eint-eint";
 		interrupts = <1 8>;
 		debounce = <1 10000>;
@@ -405,6 +405,12 @@
 		src_pin = <1 2>;
 		sockettype = <1 0>;
 		status = "okay";
+	};
+
+	md_attr_node: md_attr_node {
+		compatible = "mediatek,md_attr_node";
+		mediatek,md_drdi_rf_set_idx = <0x0f0f0f0f>;
+		mediatek,md_product_name_model_id = <0x0f0f0f0f>;
 	};
 
 	touch: touch {
@@ -761,6 +767,22 @@
 	pinctrl-0 = <&a04e_i2c1_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+
+	/* Galaxy A04e (hs04) accelerometer SKUs (bma253 / sc7a20 / mc34x9) */
+	a04e_accel_bma253: accelerometer@18 {
+		compatible = "bosch,bma253";
+		reg = <0x18>;
+	};
+
+	a04e_accel_sc7a20: accelerometer@19 {
+		compatible = "silan,sc7a20";
+		reg = <0x19>;
+	};
+
+	a04e_accel_mc3230: accelerometer@4c {
+		compatible = "mcube,mc3230";
+		reg = <0x4c>;
+	};
 };
 
 &i2c2 {

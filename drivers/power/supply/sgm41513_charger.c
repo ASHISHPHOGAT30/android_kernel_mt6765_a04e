@@ -11,6 +11,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/pm.h>
 #include <linux/power_supply.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
@@ -384,6 +385,7 @@ static int sgm41513_probe(struct i2c_client *client)
 
 	chip->dev = dev;
 	chip->drv = device_get_match_data(dev);
+	i2c_set_clientdata(client, chip);
 	mutex_init(&chip->lock);
 	chip->regmap = devm_regmap_init_i2c(client, &sgm41513_regmap_cfg);
 	if (IS_ERR(chip->regmap))
@@ -451,6 +453,24 @@ static int sgm41513_probe(struct i2c_client *client)
 	return 0;
 }
 
+static int sgm41513_suspend(struct device *dev)
+{
+	struct sgm41513_chip *chip = dev_get_drvdata(dev);
+
+	cancel_delayed_work_sync(&chip->poll_work);
+	return 0;
+}
+
+static int sgm41513_resume(struct device *dev)
+{
+	struct sgm41513_chip *chip = dev_get_drvdata(dev);
+
+	schedule_delayed_work(&chip->poll_work, msecs_to_jiffies(2000));
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(sgm41513_pm_ops, sgm41513_suspend, sgm41513_resume);
+
 static const struct sgm41513_drvdata sgm41513_data = { .is_upm6910 = false };
 static const struct sgm41513_drvdata upm6910_data = { .is_upm6910 = true };
 
@@ -465,6 +485,7 @@ static struct i2c_driver sgm41513_driver = {
 	.driver = {
 		.name = "sgm41513-charger",
 		.of_match_table = sgm41513_of_match,
+		.pm = pm_sleep_ptr(&sgm41513_pm_ops),
 	},
 	.probe = sgm41513_probe,
 };

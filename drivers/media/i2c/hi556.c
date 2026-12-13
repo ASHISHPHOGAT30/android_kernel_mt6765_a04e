@@ -933,8 +933,24 @@ static int hi556_identify_module(struct hi556 *hi556)
 
 	ret = hi556_read_reg(hi556, HI556_REG_CHIP_ID,
 			     HI556_REG_VALUE_16BIT, &val);
-	if (ret)
+	if (ret) {
+		/* Diagnostic probe of other A04e front-cam candidates while powered on */
+		struct i2c_client *client = v4l2_get_subdevdata(&hi556->sd);
+		static const u8 addrs[] = { 0x20, 0x28, 0x36, 0x3c, 0x10, 0x2d };
+		int i;
+
+		for (i = 0; i < ARRAY_SIZE(addrs); i++) {
+			u8 reg = 0x00, buf = 0;
+			struct i2c_msg msgs[2] = {
+				{ .addr = addrs[i], .flags = 0, .len = 1, .buf = &reg },
+				{ .addr = addrs[i], .flags = I2C_M_RD, .len = 1, .buf = &buf },
+			};
+			if (i2c_transfer(client->adapter, msgs, 2) == 2)
+				dev_info(hi556->dev, "i2c4 front-cam probe: ACK at 0x%02x (r00=0x%02x)\n",
+					 addrs[i], buf);
+		}
 		return ret;
+	}
 
 	if (val != HI556_CHIP_ID) {
 		dev_err(hi556->dev, "chip id mismatch: %x!=%x\n",

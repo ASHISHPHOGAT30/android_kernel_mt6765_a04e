@@ -28,6 +28,7 @@
 /* Chip ID */
 #define OV13B10_REG_CHIP_ID		0x300a
 #define OV13B10_CHIP_ID			0x560d42
+#define OV13B10_CHIP_ID_REV_C		0x560d43
 
 /* V_TIMING internal */
 #define OV13B10_REG_VTS			0x380e
@@ -1187,11 +1188,12 @@ static int ov13b10_identify_module(struct ov13b10 *ov13b)
 	if (ret)
 		return ret;
 
-	if (val != OV13B10_CHIP_ID) {
+	if (val != OV13B10_CHIP_ID && val != OV13B10_CHIP_ID_REV_C) {
 		dev_err(ov13b->dev, "chip id mismatch: %x!=%x\n",
 			OV13B10_CHIP_ID, val);
 		return -EIO;
 	}
+	dev_info(ov13b->dev, "identified OV13B10 sensor (chip id 0x%06x)\n", val);
 
 	ov13b->identified = true;
 

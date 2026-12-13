@@ -706,6 +706,7 @@ static int mtk_musb_probe(struct platform_device *pdev)
 
 	pdata->config = &mtk_musb_hdrc_config;
 	pdata->platform_ops = &mtk_musb_ops;
+	pdata->power = 500; /* 1000 mA root hub budget (matches SGM41513 1.2A boost) */
 	pdata->mode = usb_get_dr_mode(dev);
 
 	if (IS_ENABLED(CONFIG_USB_MUSB_HOST))

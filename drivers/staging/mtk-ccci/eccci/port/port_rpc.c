@@ -343,9 +343,26 @@ void get_dtsi_eint_node(int md_id)
 		}
 		node = of_find_node_by_name(NULL,
 			eint_node_prop.name[i].node_name);
+		if (!node) {
+			char lower[48], compat[64];
+			int k;
+
+			for (k = 0; k < sizeof(lower) - 1 && eint_node_prop.name[i].node_name[k]; k++) {
+				char c = eint_node_prop.name[i].node_name[k];
+				lower[k] = (c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c;
+			}
+			lower[k] = '\0';
+			node = of_find_node_by_name(NULL, lower);
+			if (!node) {
+				snprintf(compat, sizeof(compat), "mediatek,%s-eint", lower);
+				node = of_find_compatible_node(NULL, NULL, compat);
+			}
+		}
 		if (node != NULL) {
 			eint_node_prop.ExistFlag |= (1U << i);
 			get_eint_attr_val(md_id, node, i);
+			CCCI_INIT_LOG(md_id, RPC, "%s: node %d found (%s)\n",
+				     eint_node_prop.name[i].node_name, i, node->name);
 		} else {
 			CCCI_INIT_LOG(md_id, RPC, "%s: node %d no found\n",
 				     eint_node_prop.name[i].node_name, i);
