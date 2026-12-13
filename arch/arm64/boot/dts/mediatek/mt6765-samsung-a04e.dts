@@ -380,12 +380,12 @@
 				"aud_miso_off", "aud_miso_on",
 				"aud_i2s3_off", "aud_i2s3_on";
 		pinctrl-0 = <&a04e_hp_det_pins>;
-		pinctrl-1 = <&a04e_aud_mosi_off_pins>;
-		pinctrl-2 = <&a04e_aud_mosi_on_pins>;
-		pinctrl-3 = <&a04e_aud_miso_off_pins>;
-		pinctrl-4 = <&a04e_aud_miso_on_pins>;
-		pinctrl-5 = <&a04e_aud_i2s3_off_pins>;
-		pinctrl-6 = <&a04e_aud_i2s3_on_pins>;
+		pinctrl-1 = <&a04e_aud_mosi_off_pins>, <&a04e_hp_det_pins>;
+		pinctrl-2 = <&a04e_aud_mosi_on_pins>, <&a04e_hp_det_pins>;
+		pinctrl-3 = <&a04e_aud_miso_off_pins>, <&a04e_hp_det_pins>;
+		pinctrl-4 = <&a04e_aud_miso_on_pins>, <&a04e_hp_det_pins>;
+		pinctrl-5 = <&a04e_aud_i2s3_off_pins>, <&a04e_hp_det_pins>;
+		pinctrl-6 = <&a04e_aud_i2s3_on_pins>, <&a04e_hp_det_pins>;
 	};
 
 	touch: touch {
