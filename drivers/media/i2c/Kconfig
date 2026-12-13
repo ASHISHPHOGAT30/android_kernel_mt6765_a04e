@@ -475,6 +475,15 @@ config VIDEO_OV13B10
 	  This is a Video4Linux2 sensor driver for the OmniVision
 	  OV13B10 camera.
 
+config VIDEO_SC520CS
+	tristate "SmartSens SC520CS sensor support"
+	depends on I2C && VIDEO_DEV
+	select VIDEO_V4L2_SUBDEV_API
+	select V4L2_FWNODE
+	help
+	  This is a Video4Linux2 sensor driver for the SmartSens
+	  SC520CS 5MP MIPI-CSI2 camera sensor.
+
 config VIDEO_OV2640
 	tristate "OmniVision OV2640 sensor support"
 	help

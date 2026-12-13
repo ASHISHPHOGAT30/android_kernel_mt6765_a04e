@@ -707,4 +707,11 @@ config STK8BA50
 	  Choosing M will build the driver as a module. If so, the module
 	  will be called stk8ba50.
 
+config A04E_ACCEL_SPI
+	tristate "Samsung Galaxy A04e SPI4 3-axis accelerometer (MC34x9/SC7A20/BMA253)"
+	depends on SPI
+	help
+	  Say Y here to enable the SPI4 3-axis accelerometer driver for
+	  Samsung Galaxy A04e (SM-A042F).
+
 endmenu

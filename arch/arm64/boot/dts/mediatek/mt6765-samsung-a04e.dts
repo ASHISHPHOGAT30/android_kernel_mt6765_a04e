@@ -768,20 +768,11 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	/* Galaxy A04e (hs04) accelerometer SKUs (bma253 / sc7a20 / mc34x9) */
-	a04e_accel_bma253: accelerometer@18 {
-		compatible = "bosch,bma253";
-		reg = <0x18>;
-	};
-
-	a04e_accel_sc7a20: accelerometer@19 {
-		compatible = "silan,sc7a20";
-		reg = <0x19>;
-	};
-
-	a04e_accel_mc3230: accelerometer@4c {
-		compatible = "mcube,mc3230";
-		reg = <0x4c>;
+	/* ams OSRAM TMD2712 Ambient Light & Proximity sensor (verified id=0x64 @ 1-0039) */
+	a04e_alsps: light-sensor@39 {
+		compatible = "ams,tmd2712";
+		reg = <0x39>;
+		proximity-near-level = <100>;
 	};
 };
 
@@ -837,10 +828,10 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	/* Front 5 MP selfie camera: SK Hynix HI556 */
-	a04e_front_cam: camera@28 {
-		compatible = "hynix,hi556";
-		reg = <0x28>;
+	/* Front 5 MP selfie camera: SmartSens SC520CS (o2103_sc520syx_front @ 4-0036) */
+	a04e_front_cam: camera@36 {
+		compatible = "smartsens,sc520cs";
+		reg = <0x36>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&a04e_cam1_pins>;
 		clocks = <&topckgen CLK_TOP_CAMTG1_SEL>;
@@ -858,7 +849,7 @@
 		port {
 			a04e_front_cam_out: endpoint {
 				data-lanes = <1 2>;
-				link-frequencies = /bits/ 64 <437000000>;
+				link-frequencies = /bits/ 64 <456000000>;
 				remote-endpoint = <&a04e_seninf_csi0_in>;
 			};
 		};
@@ -896,6 +887,10 @@
 };
 
 &camsv1 {
+	status = "okay";
+};
+
+&camsv2 {
 	status = "okay";
 };
 
@@ -1028,6 +1023,22 @@
 		jadard,int-is-edge = <1>;
 		jadard,irq-gpio = <&pio 10 GPIO_ACTIVE_LOW>;
 		jadard,rst-gpio = <&pio 172 GPIO_ACTIVE_LOW>;
+	};
+};
+
+/* Galaxy A04e physical accelerometer wired to SCP_SPI0 / AP SPI4 (GPIO 13-16) */
+&spi4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&a04e_spi4_pins>;
+	mediatek,pad-select = <0>;
+	status = "okay";
+
+	a04e_accel: accelerometer@0 {
+		compatible = "samsung,a04e-accel-spi";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+		vdd-supply = <&mt6357_vio28_reg>;
+		vddio-supply = <&mt6357_vio18_reg>;
 	};
 };
 
@@ -1273,6 +1284,15 @@
 				 <PINMUX_GPIO26__FUNC_SPI1_A_CSB>,
 				 <PINMUX_GPIO27__FUNC_SPI1_A_MO>,
 				 <PINMUX_GPIO28__FUNC_SPI1_A_CLK>;
+		};
+	};
+
+	a04e_spi4_pins: spi4-pins {
+		pins-spi {
+			pinmux = <PINMUX_GPIO13__FUNC_SPI4_MI>,
+				 <PINMUX_GPIO14__FUNC_SPI4_CSB>,
+				 <PINMUX_GPIO15__FUNC_SPI4_MO>,
+				 <PINMUX_GPIO16__FUNC_SPI4_CLK>;
 		};
 	};
 

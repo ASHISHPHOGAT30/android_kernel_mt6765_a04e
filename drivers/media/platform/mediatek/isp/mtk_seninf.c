@@ -1190,6 +1190,18 @@ static int mtk_seninf_fwnode_parse(struct device *dev, unsigned int id)
 	if (!ep)
 		return 0;
 
+	{
+		struct fwnode_handle *remote_dev =
+			fwnode_graph_get_remote_port_parent(ep);
+		bool avail = remote_dev && fwnode_device_is_available(remote_dev);
+
+		fwnode_handle_put(remote_dev);
+		if (!avail) {
+			fwnode_handle_put(ep);
+			return 0;
+		}
+	}
+
 	fwnode = fwnode_graph_get_remote_endpoint(ep);
 	ret = v4l2_fwnode_endpoint_parse(ep, &vep);
 	if (ret) {
@@ -1312,6 +1324,15 @@ static int mtk_seninf_notifier_bound(struct v4l2_async_notifier *notifier,
 			asd->port, sd->entity.name, ret);
 		return ret;
 	}
+
+	/*
+	 * Register any newly bound subdev nodes right away so a working camera
+	 * stays usable even if another optional camera port fails to probe.
+	 */
+	ret = v4l2_device_register_subdev_nodes(&priv->v4l2_dev);
+	if (ret)
+		dev_warn(priv->dev, "Failed to register subdev nodes on bind: %d\n",
+			 ret);
 
 	return 0;
 }
