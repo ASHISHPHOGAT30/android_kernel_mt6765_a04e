@@ -528,6 +528,8 @@ static int mtk_musb_init(struct musb *musb)
 	musb->phy = glue->phy;
 	musb->xceiv = glue->xceiv;
 	musb->is_host = false;
+	musb->isoc_pio = of_property_read_bool(dev->parent->of_node,
+					       "mediatek,isoc-pio");
 	musb->isr = mtk_musb_interrupt;
 
 	if (musb->port_mode == MUSB_OTG) {

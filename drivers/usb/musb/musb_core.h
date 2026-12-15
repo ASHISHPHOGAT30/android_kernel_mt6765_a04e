@@ -373,6 +373,7 @@ struct musb {
 	unsigned		is_active:1;
 
 	unsigned is_multipoint:1;
+	unsigned		isoc_pio:1;	/* force PIO for ISOC transfers */
 
 	unsigned		hb_iso_rx:1;	/* high bandwidth iso rx? */
 	unsigned		hb_iso_tx:1;	/* high bandwidth iso tx? */

@@ -95,7 +95,9 @@ struct wusb3801 {
 	unsigned int		partner_type;
 	enum typec_port_type	port_type;
 	enum typec_pwr_opmode	pwr_opmode;
+	enum usb_role		active_usb_role;
 	bool			vbus_on;
+	bool			manual_data_role;
 };
 
 static enum typec_role wusb3801_get_default_role(struct wusb3801 *wusb3801)
@@ -212,11 +214,16 @@ static int wusb3801_dr_set(struct typec_port *port, enum typec_data_role data)
 	enum usb_role usb_role = data == TYPEC_HOST ? USB_ROLE_HOST : USB_ROLE_DEVICE;
 	int ret = 0;
 
-	if (wusb3801->role_sw) {
+	if (wusb3801->partner_type == WUSB3801_STAT_PARTNER_STANDBY)
+		return -ENOTCONN;
+
+	if (wusb3801->role_sw && usb_role != wusb3801->active_usb_role) {
 		ret = usb_role_switch_set_role(wusb3801->role_sw, usb_role);
 		if (ret)
 			return ret;
+		wusb3801->active_usb_role = usb_role;
 	}
+	wusb3801->manual_data_role = true;
 	typec_set_data_role(port, data);
 	return 0;
 }
@@ -272,6 +279,7 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 
 		switch (partner_type) {
 		case WUSB3801_STAT_PARTNER_STANDBY:
+			wusb3801->manual_data_role = false;
 			break;
 		case WUSB3801_STAT_PARTNER_SNK:
 			pwr_role = TYPEC_SOURCE;
@@ -299,7 +307,13 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 					PTR_ERR(wusb3801->partner));
 		}
 
-		data_role = pwr_role == TYPEC_SOURCE ? TYPEC_HOST : TYPEC_DEVICE;
+		if (wusb3801->manual_data_role &&
+		    partner_type != WUSB3801_STAT_PARTNER_STANDBY)
+			data_role = wusb3801->active_usb_role == USB_ROLE_HOST
+					? TYPEC_HOST : TYPEC_DEVICE;
+		else
+			data_role = pwr_role == TYPEC_SOURCE
+					? TYPEC_HOST : TYPEC_DEVICE;
 		typec_set_data_role(port, data_role);
 		typec_set_pwr_role(port, pwr_role);
 		typec_set_vconn_role(port, pwr_role);
@@ -307,7 +321,10 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 		if (wusb3801->role_sw) {
 			enum usb_role usb_role;
 
-			if (partner_type == WUSB3801_STAT_PARTNER_SNK)
+			if (wusb3801->manual_data_role &&
+			    partner_type != WUSB3801_STAT_PARTNER_STANDBY)
+				usb_role = wusb3801->active_usb_role;
+			else if (partner_type == WUSB3801_STAT_PARTNER_SNK)
 				usb_role = USB_ROLE_HOST;
 			else if (partner_type == WUSB3801_STAT_PARTNER_SRC)
 				usb_role = USB_ROLE_DEVICE;
@@ -316,7 +333,11 @@ static void wusb3801_hw_update(struct wusb3801 *wusb3801)
 
 			dev_info(dev, "partner change: status=0x%02x partner=0x%02x -> usb_role=%d\n",
 				 status, partner_type, usb_role);
-			usb_role_switch_set_role(wusb3801->role_sw, usb_role);
+			if (usb_role != wusb3801->active_usb_role ||
+			    partner_type == WUSB3801_STAT_PARTNER_STANDBY) {
+				usb_role_switch_set_role(wusb3801->role_sw, usb_role);
+				wusb3801->active_usb_role = usb_role;
+			}
 		}
 	}
 

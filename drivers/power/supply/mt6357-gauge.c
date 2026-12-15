@@ -8,6 +8,7 @@
 #include <linux/pm.h>
 #include <linux/iio/consumer.h>
 #include <linux/iio/iio.h>
+#include <linux/jiffies.h>
 #include <linux/ktime.h>
 #include <linux/math64.h>
 #include <linux/mfd/mt6357/registers.h>
@@ -105,6 +106,11 @@ struct mt6357_gauge {
 	u32 gain_permille;
 	bool needs_release;
 	bool suspended;
+	bool smooth_ocv;
+	bool ocv_cap_valid;
+	int ocv_uv_avg;
+	int ocv_last_cap;
+	unsigned long ocv_step_jiffies;
 #if IS_ENABLED(CONFIG_BATTERY_MT6357_R1_SOC)
 	struct mt6357_r1_soc soc;
 #endif
@@ -1193,7 +1199,7 @@ static int mt6357_gauge_read_ocv_capacity(struct mt6357_gauge *gauge,
 					  struct power_supply_battery_info *info,
 					  int *cap)
 {
-	int vbat_uv, curr_ua = 0, temp_dc = 250, ri_uohm, ocv_uv, ret;
+	int vbat_uv, curr_ua = 0, temp_dc = 250, ri_uohm, ocv_uv, raw_cap, ret;
 
 	if (!info || !info->ocv_table[0])
 		return -EINVAL;
@@ -1209,7 +1215,53 @@ static int mt6357_gauge_read_ocv_capacity(struct mt6357_gauge *gauge,
 		ocv_uv = vbat_uv;
 	}
 	mt6357_gauge_read_temperature(gauge, &temp_dc);
-	*cap = clamp(power_supply_batinfo_ocv2cap(info, ocv_uv, temp_dc / 10), 0, 100);
+	if (!gauge->smooth_ocv) {
+		*cap = clamp(power_supply_batinfo_ocv2cap(info, ocv_uv, temp_dc / 10), 0, 100);
+		return 0;
+	}
+
+	mutex_lock(&gauge->lock);
+	if (!gauge->ocv_cap_valid) {
+		raw_cap = clamp(power_supply_batinfo_ocv2cap(info, ocv_uv, temp_dc / 10), 0, 100);
+		gauge->ocv_uv_avg = ocv_uv;
+		gauge->ocv_last_cap = raw_cap;
+		gauge->ocv_step_jiffies = jiffies;
+		gauge->ocv_cap_valid = true;
+	} else {
+		int status = POWER_SUPPLY_STATUS_UNKNOWN;
+		unsigned long now = jiffies;
+		int delta;
+
+		mutex_lock(&gauge->status_lock);
+		if (gauge->status_valid)
+			status = gauge->status;
+		mutex_unlock(&gauge->status_lock);
+
+		gauge->ocv_uv_avg = div_s64((s64)gauge->ocv_uv_avg * 3 + ocv_uv + 2, 4);
+		raw_cap = clamp(power_supply_batinfo_ocv2cap(info, gauge->ocv_uv_avg, temp_dc / 10),
+				0, 100);
+		delta = raw_cap - gauge->ocv_last_cap;
+
+		if (status == POWER_SUPPLY_STATUS_CHARGING) {
+			if ((delta > 0 && time_after_eq(now, gauge->ocv_step_jiffies + 10 * HZ)) ||
+			    (delta <= -4 && time_after_eq(now, gauge->ocv_step_jiffies + 30 * HZ))) {
+				gauge->ocv_last_cap += delta > 0 ? 1 : -1;
+				gauge->ocv_step_jiffies = now;
+			}
+		} else if (status == POWER_SUPPLY_STATUS_DISCHARGING) {
+			if ((delta < 0 && time_after_eq(now, gauge->ocv_step_jiffies + 10 * HZ)) ||
+			    (delta >= 4 && time_after_eq(now, gauge->ocv_step_jiffies + 30 * HZ))) {
+				gauge->ocv_last_cap += delta > 0 ? 1 : -1;
+				gauge->ocv_step_jiffies = now;
+			}
+		} else if ((delta >= 2 || delta <= -2) &&
+			   time_after_eq(now, gauge->ocv_step_jiffies + 15 * HZ)) {
+			gauge->ocv_last_cap += delta > 0 ? 1 : -1;
+			gauge->ocv_step_jiffies = now;
+		}
+	}
+	*cap = gauge->ocv_last_cap;
+	mutex_unlock(&gauge->lock);
 	return 0;
 }
 
@@ -1557,6 +1609,7 @@ static int mt6357_gauge_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret, "Invalid battery charger supplier\n");
 	gauge->needs_release = true;
+	gauge->smooth_ocv = device_property_present(dev, "mediatek,smooth-ocv-capacity");
 	gauge->live_generation = atomic64_inc_return(&mt6357_live_generation);
 	ret = mt6357_soc_init(gauge);
 	if (ret)

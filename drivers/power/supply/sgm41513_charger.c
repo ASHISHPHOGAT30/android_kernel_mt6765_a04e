@@ -8,6 +8,7 @@
 #include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/interrupt.h>
+#include <linux/kstrtox.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
@@ -56,6 +57,7 @@
 #define SGM_PG_STAT		BIT(2)
 
 #define SGM_REG_09		0x09
+#define SGM_FAULT_BOOST		BIT(6)
 
 #define SGM_REG_0A		0x0A
 #define SGM_REG_0B		0x0B
@@ -78,6 +80,9 @@ struct sgm41513_chip {
 	u32 ichg_ma;
 	u32 iinlim_ma;
 	u32 vreg_mv;
+	bool charging_enabled;
+	bool otg_requested;
+	u8 ocp_retries;
 };
 
 static const struct regmap_config sgm41513_regmap_cfg = {
@@ -275,19 +280,109 @@ static void sgm41513_poll_work(struct work_struct *work)
 	struct sgm41513_chip *chip = container_of(to_delayed_work(work),
 						  struct sgm41513_chip,
 						  poll_work);
-	unsigned int st = 0;
+	unsigned int st = 0, fault = 0, r01 = 0;
+	bool notify = false;
+
+	mutex_lock(&chip->lock);
+	if (chip->otg_requested &&
+	    !regmap_read(chip->regmap, SGM_REG_09, &fault) &&
+	    !regmap_read(chip->regmap, SGM_REG_01, &r01)) {
+		if ((fault & SGM_FAULT_BOOST) || !(r01 & SGM_OTG_EN)) {
+			if (chip->ocp_retries < 3) {
+				chip->ocp_retries++;
+				dev_warn(chip->dev,
+					 "OTG boost fault (REG_09=0x%02x REG_01=0x%02x), retry %u/3\n",
+					 fault, r01, chip->ocp_retries);
+				regmap_update_bits(chip->regmap, SGM_REG_00,
+						   SGM_HIZ_MASK, 0);
+				regmap_update_bits(chip->regmap, SGM_REG_02,
+						   SGM_BOOST_LIM_1P2A,
+						   SGM_BOOST_LIM_1P2A);
+				regmap_update_bits(chip->regmap, SGM_REG_01,
+						   SGM_OTG_EN | SGM_CHG_EN,
+						   SGM_OTG_EN);
+			}
+		} else {
+			chip->ocp_retries = 0;
+		}
+	} else if (!chip->charging_enabled &&
+		   !regmap_read(chip->regmap, SGM_REG_01, &r01) &&
+		   !(r01 & SGM_OTG_EN) && (r01 & SGM_CHG_EN)) {
+		/* Keep bypass latched (CHG_EN=0, EN_HIZ=0) across VBUS events. */
+		regmap_update_bits(chip->regmap, SGM_REG_00, SGM_HIZ_MASK, 0);
+		regmap_update_bits(chip->regmap, SGM_REG_01, SGM_CHG_EN, 0);
+		notify = true;
+	}
 
 	if (!regmap_read(chip->regmap, SGM_REG_08, &st)) {
 		unsigned int mask = SGM_VBUS_STAT_MASK | SGM_CHG_STAT_MASK | SGM_PG_STAT;
 
 		if ((st & mask) != (chip->last_st & mask)) {
 			chip->last_st = st;
-			power_supply_changed(chip->psy);
+			notify = true;
 		}
 	}
+	mutex_unlock(&chip->lock);
+
+	if (notify)
+		power_supply_changed(chip->psy);
 
 	schedule_delayed_work(&chip->poll_work, msecs_to_jiffies(2000));
 }
+
+static ssize_t charging_enabled_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct power_supply *psy = to_power_supply(dev);
+	struct sgm41513_chip *chip = power_supply_get_drvdata(psy);
+	bool enabled;
+
+	mutex_lock(&chip->lock);
+	enabled = chip->charging_enabled;
+	mutex_unlock(&chip->lock);
+
+	return sysfs_emit(buf, "%d\n", enabled ? 1 : 0);
+}
+
+static ssize_t charging_enabled_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct power_supply *psy = to_power_supply(dev);
+	struct sgm41513_chip *chip = power_supply_get_drvdata(psy);
+	unsigned int r01 = 0;
+	bool en;
+	int ret;
+
+	ret = kstrtobool(buf, &en);
+	if (ret)
+		return ret;
+
+	mutex_lock(&chip->lock);
+	chip->charging_enabled = en;
+	/* Always clear EN_HIZ so USB VBUS powers VSYS during charging bypass. */
+	ret = regmap_update_bits(chip->regmap, SGM_REG_00, SGM_HIZ_MASK, 0);
+	if (!ret && !regmap_read(chip->regmap, SGM_REG_01, &r01) &&
+	    !(r01 & SGM_OTG_EN))
+		ret = regmap_update_bits(chip->regmap, SGM_REG_01, SGM_CHG_EN,
+					 en ? SGM_CHG_EN : 0);
+	mutex_unlock(&chip->lock);
+
+	if (ret)
+		return ret;
+
+	power_supply_changed(chip->psy);
+	return count;
+}
+
+static DEVICE_ATTR(charging_enabled, 0664, charging_enabled_show,
+		   charging_enabled_store);
+
+static struct attribute *sgm41513_attrs[] = {
+	&dev_attr_charging_enabled.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(sgm41513);
 
 static void sgm41513_cancel_poll(void *data)
 {
@@ -303,6 +398,8 @@ static int sgm41513_otg_vbus_enable(struct regulator_dev *rdev)
 	int ret;
 
 	mutex_lock(&chip->lock);
+	chip->otg_requested = true;
+	chip->ocp_retries = 0;
 	regmap_update_bits(chip->regmap, SGM_REG_00, SGM_HIZ_MASK, 0);
 	regmap_update_bits(chip->regmap, SGM_REG_06, SGM_BOOSTV_MASK, SGM_BOOSTV_5V);
 	regmap_update_bits(chip->regmap, SGM_REG_02, SGM_BOOST_LIM_1P2A, SGM_BOOST_LIM_1P2A);
@@ -328,8 +425,11 @@ static int sgm41513_otg_vbus_disable(struct regulator_dev *rdev)
 	int ret;
 
 	mutex_lock(&chip->lock);
+	chip->otg_requested = false;
+	chip->ocp_retries = 0;
 	ret = regmap_update_bits(chip->regmap, SGM_REG_01,
-				 SGM_OTG_EN | SGM_CHG_EN, SGM_CHG_EN);
+				 SGM_OTG_EN | SGM_CHG_EN,
+				 chip->charging_enabled ? SGM_CHG_EN : 0);
 	mutex_unlock(&chip->lock);
 	dev_info(chip->dev, "OTG 5V boost OFF (ret=%d)\n", ret);
 	return ret;
@@ -399,6 +499,9 @@ static int sgm41513_probe(struct i2c_client *client)
 	chip->ichg_ma = 2000;
 	chip->iinlim_ma = 1550;
 	chip->vreg_mv = 4380;
+	chip->charging_enabled = true;
+	regmap_update_bits(chip->regmap, SGM_REG_00, SGM_HIZ_MASK, 0);
+	regmap_update_bits(chip->regmap, SGM_REG_01, SGM_CHG_EN, SGM_CHG_EN);
 	regmap_update_bits(chip->regmap, SGM_REG_05, SGM_WDT_MASK, 0);
 	regmap_update_bits(chip->regmap, SGM_REG_07, SGM_BATFET_RST_EN, 0);
 	regmap_update_bits(chip->regmap, SGM_REG_06, SGM_BOOSTV_MASK, SGM_BOOSTV_5V);
@@ -408,6 +511,7 @@ static int sgm41513_probe(struct i2c_client *client)
 
 	psy_cfg.drv_data = chip;
 	psy_cfg.fwnode = dev_fwnode(dev);
+	psy_cfg.attr_grp = sgm41513_groups;
 	chip->psy = devm_power_supply_register(dev, &sgm41513_psy_desc, &psy_cfg);
 	if (IS_ERR(chip->psy))
 		return PTR_ERR(chip->psy);

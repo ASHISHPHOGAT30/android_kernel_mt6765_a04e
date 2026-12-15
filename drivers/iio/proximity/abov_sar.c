@@ -76,7 +76,7 @@ static int abov_sar_read_raw(struct iio_dev *indio_dev,
 
 static const struct iio_chan_spec abov_sar_channels[] = {
 	{
-		.type = IIO_PROXIMITY,
+		.type = IIO_CAPACITANCE,
 		.info_mask_separate = BIT(IIO_CHAN_INFO_RAW),
 	},
 };

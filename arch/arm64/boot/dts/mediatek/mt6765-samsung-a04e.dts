@@ -638,6 +638,7 @@
 	a04e_battery: gauge {
 		compatible = "mediatek,mt6357-gauge";
 		monitored-battery = <&a04e_pack>;
+		mediatek,smooth-ocv-capacity;
 		shunt-resistor-micro-ohms = <10000>;
 		mediatek,current-gain-permille = <1000>;
 		io-channels = <&pmic_adc MT6357_AUXADC_ISENSE>,
@@ -782,6 +783,13 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
+	/* Rear 13 MP main camera VCM autofocus actuator: DW9714 @ 2-000c */
+	a04e_rear_lens: lens@0c {
+		compatible = "dongwoon,dw9714";
+		reg = <0x0c>;
+		vcc-supply = <&mt6357_vldo28_reg>;
+	};
+
 	/* Rear 13 MP main camera: OmniVision OV13B10 (EEPROM 0x58 / 0xB0 verified) */
 	a04e_rear_cam: camera@36 {
 		compatible = "ovti,ov13b10";
@@ -795,6 +803,7 @@
 		dvdd-supply = <&mt6357_vcamd_reg>;
 		dovdd-supply = <&mt6357_vcamio_reg>;
 		reset-gpios = <&pio 101 GPIO_ACTIVE_LOW>;
+		lens-focus = <&a04e_rear_lens>;
 		rotation = <90>;
 		orientation = <1>;
 
@@ -1037,6 +1046,9 @@
 		compatible = "samsung,a04e-accel-spi";
 		reg = <0>;
 		spi-max-frequency = <4000000>;
+		mount-matrix = "0", "1", "0",
+			       "-1", "0", "0",
+			       "0", "0", "1";
 		vdd-supply = <&mt6357_vio28_reg>;
 		vddio-supply = <&mt6357_vio18_reg>;
 	};
@@ -1097,6 +1109,7 @@
 	dr_mode = "otg";
 	role-switch-default-mode = "peripheral";
 	usb-role-switch;
+	mediatek,isoc-pio;
 	status = "okay";
 
 	port {

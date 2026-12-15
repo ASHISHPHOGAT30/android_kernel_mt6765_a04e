@@ -702,7 +702,8 @@ static void musb_ep_program(struct musb *musb, u8 epnum,
 
 	/* candidate for DMA? */
 	dma_controller = musb->dma_controller;
-	if (use_dma && is_dma_capable() && epnum && dma_controller) {
+	if (use_dma && is_dma_capable() && epnum && dma_controller &&
+	    !(musb->isoc_pio && usb_pipeisoc(urb->pipe))) {
 		dma_channel = is_out ? hw_ep->tx_channel : hw_ep->rx_channel;
 		if (!dma_channel) {
 			dma_channel = dma_controller->channel_alloc(
@@ -712,8 +713,19 @@ static void musb_ep_program(struct musb *musb, u8 epnum,
 			else
 				hw_ep->rx_channel = dma_channel;
 		}
-	} else
+	} else {
+		if (dma_controller && musb->isoc_pio && usb_pipeisoc(urb->pipe)) {
+			dma_channel = is_out ? hw_ep->tx_channel : hw_ep->rx_channel;
+			if (dma_channel) {
+				dma_controller->channel_release(dma_channel);
+				if (is_out)
+					hw_ep->tx_channel = NULL;
+				else
+					hw_ep->rx_channel = NULL;
+			}
+		}
 		dma_channel = NULL;
+	}
 
 	/* make sure we clear DMAEnab, autoSet bits from previous run */
 
@@ -1924,7 +1936,8 @@ void musb_host_rx(struct musb *musb, u8 epnum)
 
 		/* we are expecting IN packets */
 		if ((musb_dma_inventra(musb) || musb_dma_ux500(musb) ||
-		    musb_dma_cppi41(musb)) && dma) {
+		    musb_dma_cppi41(musb)) && dma &&
+		    !(musb->isoc_pio && usb_pipeisoc(urb->pipe))) {
 			musb_dbg(hw_ep->musb,
 				"RX%d count %d, buffer 0x%llx len %d/%d",
 				epnum, musb_readw(epio, MUSB_RXCOUNT),
@@ -1936,8 +1949,10 @@ void musb_host_rx(struct musb *musb, u8 epnum)
 			if (musb_rx_dma_in_inventra_cppi41(c, hw_ep, qh, urb,
 							   xfer_len, iso_err))
 				goto finish;
-			else
+			else {
 				dev_err(musb->controller, "error: rx_dma failed\n");
+				dma = NULL;
+			}
 		}
 
 		if (!dma) {
