@@ -501,7 +501,9 @@ static void acc_complete_send_hid_event(struct usb_ep *ep,
 		return;
 	}
 
-	__hid_report_raw_event(hid->hid, HID_INPUT_REPORT, req->buf, length, length, 1);
+	if (length > 0)
+		hid_safe_input_report(hid->hid, HID_INPUT_REPORT, req->buf,
+				      length, length, 1);
 }
 
 static int acc_hid_parse(struct hid_device *hid)
