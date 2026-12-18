@@ -23,6 +23,11 @@
 
 #include "u_os_desc.h"
 
+#if IS_ENABLED(CONFIG_USB_F_ACC)
+extern int acc_ctrlrequest_composite(struct usb_composite_dev *cdev,
+				     const struct usb_ctrlrequest *ctrl);
+#endif
+
 /**
  * struct usb_os_string - represents OS String to be reported by a gadget
  * @bLength: total length of the entire descritor, always 0x12
@@ -2281,6 +2286,19 @@ check_value:
 	}
 
 done:
+#if IS_ENABLED(CONFIG_USB_F_ACC)
+	/*
+	 * Forward unhandled vendor requests (AOA 51-58) to f_accessory while
+	 * MTP/ADB or another function is active, or when accessory,adb shares
+	 * the config so car head units can negotiate Android Auto.
+	 */
+	if (value == -EOPNOTSUPP &&
+	    (ctrl->bRequestType & USB_TYPE_MASK) == USB_TYPE_VENDOR) {
+		value = acc_ctrlrequest_composite(cdev, ctrl);
+		if (value == -ENODEV)
+			value = -EOPNOTSUPP;
+	}
+#endif
 	/* device either stalls (value < 0) or reports success */
 	return value;
 }
