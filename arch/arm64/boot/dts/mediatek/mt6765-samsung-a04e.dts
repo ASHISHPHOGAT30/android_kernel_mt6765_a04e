@@ -804,14 +804,15 @@
 		dovdd-supply = <&mt6357_vcamio_reg>;
 		reset-gpios = <&pio 101 GPIO_ACTIVE_LOW>;
 		lens-focus = <&a04e_rear_lens>;
-		rotation = <90>;
+		/* libcamera applies (360 - dt_rotation) % 360 -> 270 yields Android 90 deg */
+		rotation = <270>;
 		orientation = <1>;
 
 		port {
 			a04e_rear_cam_out: endpoint {
 				data-lanes = <1 2 3 4>;
 				link-frequencies = /bits/ 64 <560000000>;
-				remote-endpoint = <&a04e_seninf_csi2_in>;
+				remote-endpoint = <&a04e_seninf_csi1_in>;
 			};
 		};
 	};
@@ -852,20 +853,21 @@
 		dovdd-supply = <&mt6357_vcamio_reg>;
 		reset-gpios = <&pio 102 GPIO_ACTIVE_LOW>;
 		shutdown-gpios = <&pio 176 GPIO_ACTIVE_LOW>;
-		rotation = <270>;
+		/* libcamera applies (360 - dt_rotation) % 360 -> 90 yields Android 270 deg */
+		rotation = <90>;
 		orientation = <0>;
 
 		port {
 			a04e_front_cam_out: endpoint {
 				data-lanes = <1 2>;
 				link-frequencies = /bits/ 64 <456000000>;
-				remote-endpoint = <&a04e_seninf_csi0_in>;
+				remote-endpoint = <&a04e_seninf_csi2_in>;
 			};
 		};
 	};
 };
 
-&mipi_csi0 {
+&mipi_csi1 {
 	status = "okay";
 };
 
@@ -877,19 +879,19 @@
 	status = "okay";
 
 	ports {
-		port@0 {
-			a04e_seninf_csi0_in: endpoint {
+		port@1 {
+			a04e_seninf_csi1_in: endpoint {
 				clock-lanes = <2>;
-				data-lanes = <1 3>;
-				remote-endpoint = <&a04e_front_cam_out>;
+				data-lanes = <1 3 0 4>;
+				remote-endpoint = <&a04e_rear_cam_out>;
 			};
 		};
 
 		port@2 {
 			a04e_seninf_csi2_in: endpoint {
 				clock-lanes = <2>;
-				data-lanes = <1 3 0 4>;
-				remote-endpoint = <&a04e_rear_cam_out>;
+				data-lanes = <1 3>;
+				remote-endpoint = <&a04e_front_cam_out>;
 			};
 		};
 	};

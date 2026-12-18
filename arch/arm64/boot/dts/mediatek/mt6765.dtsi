@@ -1185,6 +1185,18 @@
 			status = "disabled";
 		};
 
+		/* CSI1A at 0x11c12000, CSI1B at 0x11c13000, D-PHY only */
+		mipi_csi1: mipi-csi1@11c12000 {
+			compatible = "mediatek,mt6765-csi-rx";
+			reg = <0 0x11c12000 0 0x2000>;
+			num-lanes = <4>;
+			phy-type = <PHY_TYPE_DPHY>;
+			#phy-cells = <0>;
+			clocks = <&apmixed CLK_APMIXED_MIPIC0_26M>,
+				 <&apmixed CLK_APMIXED_MIPIC1_26M>;
+			status = "disabled";
+		};
+
 		/* CSI2A at 0x11c14000, CSI2B at 0x11c15000, D-PHY only */
 		mipi_csi2: mipi-csi2@11c14000 {
 			compatible = "mediatek,mt6765-csi-rx";
@@ -1525,8 +1537,8 @@
 			assigned-clocks = <&topckgen CLK_TOP_SENINF_SEL>;
 			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL1_D2>;
 			power-domains = <&spm MT6765_POWER_DOMAIN_CAM>;
-			phys = <&mipi_csi0 PHY_TYPE_DPHY>, <&mipi_csi2>;
-			phy-names = "csi0", "csi2";
+			phys = <&mipi_csi0 PHY_TYPE_DPHY>, <&mipi_csi1>, <&mipi_csi2>;
+			phy-names = "csi0", "csi1", "csi2";
 			status = "disabled";
 
 			ports {

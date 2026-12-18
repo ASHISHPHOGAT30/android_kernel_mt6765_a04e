@@ -300,11 +300,20 @@ static void mtk_musb_gadget_detach(struct musb *musb)
 static int mtk_otg_switch_set(struct mtk_glue *glue, enum usb_role role)
 {
 	struct musb *musb = glue->musb;
-	u8 devctl = readb(musb->mregs + MUSB_DEVCTL);
+	u8 devctl;
 	enum usb_role new_role;
 
 	if (role == glue->role)
 		return 0;
+
+	if (role != USB_ROLE_HOST && role != USB_ROLE_DEVICE &&
+	    role != USB_ROLE_NONE) {
+		dev_err(glue->dev, "Invalid State\n");
+		return -EINVAL;
+	}
+
+	if (glue->role == USB_ROLE_NONE)
+		pm_runtime_get_sync(musb->controller);
 
 	switch (role) {
 	case USB_ROLE_HOST:
@@ -315,44 +324,58 @@ static int mtk_otg_switch_set(struct mtk_glue *glue, enum usb_role role)
 		if (glue->role == USB_ROLE_NONE)
 			phy_power_on(glue->phy);
 		mtk_musb_gadget_detach(musb);
-		mtk_musb_restart_session(glue);
 		MUSB_HST_MODE(musb);
+		phy_set_mode(glue->phy, glue->phy_mode);
+		musb_start(musb);
+		musb->is_active = 1;
+		mtk_musb_restart_session(glue);
 		break;
 	case USB_ROLE_DEVICE:
 		mtk_musb_power_role(&glue->power, USB_ROLE_NONE);
+		if (glue->role == USB_ROLE_HOST)
+			musb_root_disconnect(musb);
 		musb->xceiv->otg->state = OTG_STATE_B_IDLE;
 		glue->phy_mode = PHY_MODE_USB_DEVICE;
 		new_role = USB_ROLE_DEVICE;
 		if (glue->role == USB_ROLE_NONE)
 			phy_power_on(glue->phy);
+		MUSB_DEV_MODE(musb);
+		phy_set_mode(glue->phy, glue->phy_mode);
+		if (READ_ONCE(musb->gadget_driver))
+			musb_start(musb);
 		/*
 		 * The session restarted as B: the controller sees no VBUS rise to
 		 * start one itself, and would stay off the bus after a host session.
 		 */
 		mtk_musb_restart_session(glue);
-
-		MUSB_DEV_MODE(musb);
 		break;
 	case USB_ROLE_NONE:
 		mtk_musb_power_role(&glue->power, USB_ROLE_NONE);
+		if (glue->role == USB_ROLE_HOST)
+			musb_root_disconnect(musb);
 		glue->phy_mode = PHY_MODE_USB_OTG;
 		new_role = USB_ROLE_NONE;
+		devctl = readb(musb->mregs + MUSB_DEVCTL);
 		devctl &= ~MUSB_DEVCTL_SESSION;
 		musb_writeb(musb->mregs, MUSB_DEVCTL, devctl);
 		if (glue->role == USB_ROLE_DEVICE)
 			mtk_musb_gadget_detach(musb);
+		else if (glue->role == USB_ROLE_HOST)
+			musb_stop(musb);
+		musb->xceiv->otg->state = OTG_STATE_B_IDLE;
+		MUSB_DEV_MODE(musb);
 		if (glue->role != USB_ROLE_NONE)
 			phy_power_off(glue->phy);
-
 		break;
-	default:
-		dev_err(glue->dev, "Invalid State\n");
-		return -EINVAL;
 	}
 
 	glue->role = new_role;
 	phy_set_mode(glue->phy, glue->phy_mode);
 	mtk_musb_power_role(&glue->power, new_role);
+	if (new_role == USB_ROLE_NONE) {
+		pm_runtime_mark_last_busy(musb->controller);
+		pm_runtime_put_autosuspend(musb->controller);
+	}
 
 	return 0;
 }

@@ -1944,21 +1944,28 @@ static int musb_gadget_stop(struct usb_gadget *g)
 
 	spin_lock_irqsave(&musb->lock, flags);
 
-	musb_hnp_stop(musb);
-
 	(void) musb_gadget_vbus_draw(&musb->g, 0);
 
-	musb_set_state(musb, OTG_STATE_UNDEFINED);
-	musb_stop(musb);
+	if (!musb->is_host) {
+		musb_hnp_stop(musb);
 
-	if (musb->xceiv)
-		otg_set_peripheral(musb->xceiv->otg, NULL);
-	else
-		phy_set_mode(musb->phy, PHY_MODE_INVALID);
+		musb_set_state(musb, OTG_STATE_UNDEFINED);
+		musb_stop(musb);
 
-	musb->is_active = 0;
-	musb->gadget_driver = NULL;
-	musb_platform_try_idle(musb, 0);
+		if (musb->xceiv)
+			otg_set_peripheral(musb->xceiv->otg, NULL);
+		else
+			phy_set_mode(musb->phy, PHY_MODE_INVALID);
+
+		musb->is_active = 0;
+		musb->gadget_driver = NULL;
+		musb_platform_try_idle(musb, 0);
+	} else {
+		/* Unbinding UDC="" while acting as USB host must not stop MUSB or clear host PHY mode. */
+		if (musb->xceiv)
+			otg_set_peripheral(musb->xceiv->otg, NULL);
+		musb->gadget_driver = NULL;
+	}
 	spin_unlock_irqrestore(&musb->lock, flags);
 
 	/*
