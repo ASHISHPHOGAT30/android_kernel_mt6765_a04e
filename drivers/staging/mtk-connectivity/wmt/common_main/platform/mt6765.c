@@ -1629,8 +1629,12 @@ static INT32 consys_check_reg_readable(VOID)
 			can_read = 1;
 	}
 
-	if (!can_read)
-		WMT_PLAT_PR_ERR("connsys clock check fail 0x18007000(0x%x)\n", value);
+	if (!can_read) {
+		if (value & CONSYS_SLEEP_CHECK_BIT)
+			WMT_PLAT_PR_DBG("connsys in sleep state 0x18007000(0x%x)\n", value);
+		else
+			WMT_PLAT_PR_ERR("connsys clock check fail 0x18007000(0x%x)\n", value);
+	}
 
 	return can_read;
 }

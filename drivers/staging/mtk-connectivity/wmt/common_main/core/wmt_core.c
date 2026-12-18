@@ -3791,8 +3791,8 @@ static INT32 opfunc_get_consys_state(P_WMT_OP pWmtOp)
 
 	/* Consys register should be readable */
 	if (mtk_consys_check_reg_readable() == 0) {
-		WMT_INFO_FUNC("cr cannot readable");
-		ret = -1;
+		WMT_DBG_FUNC("cr not readable (sleeping), skipping cpupcr dump");
+		ret = 0;
 		goto done;
 	}
 

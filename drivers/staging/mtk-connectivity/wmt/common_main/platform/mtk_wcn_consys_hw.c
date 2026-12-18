@@ -103,7 +103,7 @@ static INT32 wifi_ant_swap_gpio_pin_num;
 static UINT32 g_adie_chipid;
 static OSAL_SLEEPABLE_LOCK g_adie_chipid_lock;
 
-static atomic64_t g_sleep_counter_enable = ATOMIC64_INIT(1);
+static atomic64_t g_sleep_counter_enable = ATOMIC64_INIT(0);
 static OSAL_UNSLEEPABLE_LOCK g_sleep_counter_spinlock;
 
 static atomic_t g_probe_called = ATOMIC_INIT(0);
@@ -575,7 +575,8 @@ static void plat_resume_handler(struct work_struct *work)
 static int mtk_wmt_resume(void)
 {
 	WMT_PLAT_PR_DBG(" mtk_wmt_resume !!");
-	schedule_work(&plt_resume_worker);
+	if (atomic64_read(&g_sleep_counter_enable) == 1)
+		schedule_work(&plt_resume_worker);
 	connsys_dedicated_log_set_ap_state(1);
 
 	return 0;
