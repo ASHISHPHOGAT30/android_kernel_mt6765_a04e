@@ -1200,6 +1200,8 @@ void musb_start(struct musb *musb)
 	if (musb->config->maximum_speed == USB_SPEED_HIGH ||
 			musb->config->maximum_speed == USB_SPEED_UNKNOWN)
 		power |= MUSB_POWER_HSENAB;
+	if (musb->softconnect && !musb->is_host)
+		power |= MUSB_POWER_SOFTCONN;
 	musb_writeb(regs, MUSB_POWER, power);
 
 	musb->is_active = 0;

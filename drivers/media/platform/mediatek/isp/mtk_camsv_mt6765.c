@@ -207,6 +207,7 @@ static void mt6765_camsv_setup(struct mtk_cam_dev *cam_dev,
 	u32 module_en = MT6765_CAMSV_MODULE_EN_PAK_EN;
 	u32 stride = MT6765_CAMSV_IMGO_STRIDE_RAW;
 	unsigned long flags;
+	u32 xsize = ALIGN(DIV_ROUND_UP(w * fmtinfo->bpp, 8), 2);
 	u32 fmt_sel, pak;
 	u32 tmp;
 	int ret;
@@ -281,7 +282,7 @@ static void mt6765_camsv_setup(struct mtk_cam_dev *cam_dev,
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_DMA_FRAME_HEADER_EN, 0);
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_OFST_ADDR, 0);
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_CROP, 0);
-	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_XSIZE, bpl - 1U);
+	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_XSIZE, xsize - 1U);
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_YSIZE, h - 1U);
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_STRIDE, stride | bpl);
 	mt6765_camsv_write(cam_dev, MT6765_CAMSV_IMGO_CON, conf->imgo_con);

@@ -281,10 +281,17 @@ static bool mtk_cam_dev_find_fmt(const struct mtk_cam_vdev_desc *desc,
 static void calc_bpl_size_pix_mp(const struct mtk_cam_format_info *fmtinfo,
 				 struct v4l2_pix_format_mplane *pix_mp)
 {
+	unsigned int xsize;
+	unsigned int min_bpl;
+	unsigned int max_bpl;
 	unsigned int bpl;
 	unsigned int i;
 
-	bpl = ALIGN(DIV_ROUND_UP(pix_mp->width * fmtinfo->bpp, 8), 2);
+	xsize = ALIGN(DIV_ROUND_UP(pix_mp->width * fmtinfo->bpp, 8), 2);
+	min_bpl = ALIGN(xsize, 4);
+	max_bpl = min_t(unsigned int, 65532U, min_bpl + 1024U);
+	bpl = ALIGN(min_t(unsigned int, pix_mp->plane_fmt[0].bytesperline, max_bpl), 4);
+	bpl = clamp_t(unsigned int, bpl, min_bpl, max_bpl);
 
 	for (i = 0; i < pix_mp->num_planes; ++i) {
 		pix_mp->plane_fmt[i].bytesperline = bpl;

@@ -185,6 +185,7 @@ static void mtk_camsv_setup(struct mtk_cam_dev *cam_dev, unsigned int count,
 	struct mtk_cam_dev_buffer *buf;
 	unsigned long flags;
 	unsigned int i;
+	u32 xsize = ALIGN(DIV_ROUND_UP(w * fmtinfo->bpp, 8), 2);
 	u32 tmp;
 
 	for (i = 0; i < count; i++)
@@ -218,7 +219,7 @@ static void mtk_camsv_setup(struct mtk_cam_dev *cam_dev, unsigned int count,
 	mtk_camsv_write(cam_dev, CAMSV_FMT_SEL, fmtinfo->fmt_sel);
 	mtk_camsv_write(cam_dev, CAMSV_PAK, fmtinfo->pak);
 
-	mtk_camsv_img0_write(cam_dev, CAMSV_IMGO_SV_XSIZE, bpl - 1U);
+	mtk_camsv_img0_write(cam_dev, CAMSV_IMGO_SV_XSIZE, xsize - 1U);
 	mtk_camsv_img0_write(cam_dev, CAMSV_IMGO_SV_YSIZE, h - 1U);
 
 	mtk_camsv_img0_write(cam_dev, CAMSV_IMGO_SV_STRIDE,
